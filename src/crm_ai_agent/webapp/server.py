@@ -756,6 +756,38 @@ def _may_read_journal(op: _Operator) -> bool:
     return logged_in
 
 
+# The Astana Motors look: its site's typefaces and logo, and the car, put
+# inside the pages — the console loads nothing from anywhere else.
+_BRAND_DIR = Path(__file__).with_name("brand")
+
+
+def _brand_font(family: str, weight: int, file: str) -> str:
+    data = base64.b64encode((_BRAND_DIR / file).read_bytes()).decode("ascii")
+    return (
+        f'@font-face{{font-family:"{family}";font-weight:{weight};font-display:block;'
+        f'src:url(data:font/woff;base64,{data}) format("woff");}}'
+    )
+
+
+def _branded(html: str) -> str:
+    """The page with the brand's parts in place of their marks."""
+    parts = {
+        "{{BRAND_FONTS}}": "".join((
+            _brand_font("K_Helios", 400, "K_Helios-Regular.woff"),
+            _brand_font("K_Helios", 700, "K_Helios-Bold.woff"),
+            _brand_font("K_Helios Exp", 700, "K_Helios-BoldExp.woff"),
+        )),
+        "{{BRAND_LOGO}}": (_BRAND_DIR / "logo.svg").read_text("utf-8").strip().replace(
+            "<svg ", '<svg role="img" aria-label="Astana Motors" ', 1
+        ),
+        "{{CITIES}}": (_BRAND_DIR / "cities.svg").read_text("utf-8").strip(),
+        "{{CAR}}": (_BRAND_DIR / "car.svg").read_text("utf-8").strip(),
+    }
+    for mark, part in parts.items():
+        html = html.replace(mark, part)
+    return html
+
+
 _INDEX_HTML = """<!doctype html>
 <html lang="ru">
 <head>
@@ -763,298 +795,450 @@ _INDEX_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Консоль оператора</title>
 <style>
+  {{BRAND_FONTS}}
+  /* Astana Motors: black, white, light grey, one red, square corners, wide
+     bold capitals. Red buttons mean one thing here: Webitel will change. */
   :root{
-    --bg:#0c0c0b; --rail:#111110; --shell:#151514;
-    --surface:#1b1b19; --surface-2:#232321; --surface-3:#2d2d2a;
-    --border:rgba(255,255,255,.07); --border-strong:rgba(255,255,255,.15);
-    --text:#f3f3ef; --text-soft:#a9a9a2; --text-faint:#73736c;
-    --lime:#b8f26c; --lime-ink:#11200a; --lime-soft:rgba(184,242,108,.11);
-    --amber:#f5aa3d; --amber-soft:rgba(245,170,61,.11); --amber-bg:#2c2416;
-    --accent:#f3f3ef; --accent-dark:#d8d8d2; --accent-soft:rgba(255,255,255,.07); --accent-ink:#121211;
-    --good:var(--lime); --good-soft:var(--lime-soft); --warn:var(--amber); --warn-soft:var(--amber-soft);
-    --danger:#f05a4b; --danger-dark:#ff7b6d; --danger-soft:rgba(240,90,75,.12);
-    --shadow:0 1px 0 rgba(255,255,255,.035) inset, 0 18px 40px -26px rgba(0,0,0,.85);
-    --radius:20px; --radius-sm:12px; --rail-w:88px;
-    --font:"Inter","Geist","Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-    --font-display:"Inter Display","Inter","Geist","Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-    --mono:ui-monospace,"Geist Mono","Cascadia Mono",SFMono-Regular,Menlo,Consolas,monospace;
-    --page-max:1180px; --gutter:clamp(14px,3vw,36px);
+    color-scheme:light;
+    --night:#0a0a0b; --night-2:#161618; --night-3:#242427; --night-line:rgba(255,255,255,.14); --night-soft:#a6a6ab;
+    --ground:#dcdee3; --plan:#eceef1; --surface:#fff; --surface-2:#eff0f3; --surface-3:#dfe1e5;
+    --border:#b4b7be; --border-strong:#6b6e76; --body-weight:500;
+    --text:#0b0b0c; --text-soft:#36383d; --text-faint:#5b5d64;
+    --red:#ed1c24; --red-btn:#dd141c; --red-dark:#b30d14; --red-soft:#fbdadc;
+    --good:#075234; --good-soft:#cdebdb; --warn:#663a00; --warn-soft:#ffebc2; --warn-line:#d39a35;
+    --red-text:#940910; --red-line:#dd7b81; --text-hover:#38383b;
+    --rail-w:224px; --page-max:1240px; --gutter:clamp(14px,3vw,40px);
+    --font:"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --font-wide:"K_Helios Exp","K_Helios","Arial Black",Arial,sans-serif;
+    --mono:"Cascadia Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   }
+  :root[data-theme="dark"]{
+    --ground:#131315; --plan:#131315; --body-weight:400; --surface:#1c1c1f; --surface-2:#242428; --surface-3:#313136;
+    --border:#38383d; --border-strong:#6d6d74; --text:#f5f5f6; --text-soft:#b9b9be; --text-faint:#9c9ca3; --text-hover:#cfcfd3;
+    --red-soft:#351618; --red-line:#6d2a2e; --red-text:#ff9a9e;
+    --good:#63d6a0; --good-soft:#12301f; --warn:#f5be66; --warn-soft:#30240f; --warn-line:#6b5222;
+  }
+  :root[data-theme="dark"]{color-scheme:dark;}
   *{box-sizing:border-box;}
-  html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;background:var(--bg);color-scheme:dark;}
-  body{font-family:var(--font);background:var(--bg);color:var(--text);margin:0;font-size:14px;line-height:1.55;min-height:100vh;}
-  ::selection{background:rgba(184,242,108,.25);}
+  html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;background:var(--ground);}
+  body{font-family:var(--font);background:var(--ground);color:var(--text);margin:0;font-size:15px;line-height:1.5;min-height:100vh;}
+  ::selection{background:var(--red);color:#fff;}
 
-  /* Left rail: the sections, as icons with a short label. */
-  .rail{position:fixed;inset:0 auto 0 0;width:var(--rail-w);z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0 16px;background:var(--rail);border-right:1px solid var(--border);}
-  .rail{overflow-y:auto;scrollbar-width:none;}
+  /* Left rail: every section by name, grouped by what it is for. */
+  .rail{position:fixed;inset:0 auto 0 0;width:var(--rail-w);z-index:20;display:flex;flex-direction:column;padding:22px 0 14px;background:var(--night);color:#fff;border-right:1px solid var(--night-line);overflow-y:auto;scrollbar-width:none;}
   .rail::-webkit-scrollbar{display:none;}
-  .rail-logo{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;color:var(--amber);margin-bottom:14px;filter:drop-shadow(0 0 10px rgba(245,170,61,.35));}
-  .rail-links{display:flex;flex-direction:column;align-items:center;gap:4px;}
-  .nav-link,.nav-account-btn{display:flex;flex-direction:column;align-items:center;gap:4px;width:76px;padding:6px 0;background:transparent;border:none;border-radius:14px;color:var(--text-faint);font-size:10.5px;font-weight:500;letter-spacing:.01em;}
-  .rail-icon{position:relative;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--surface);border:1px solid var(--border);color:var(--text-soft);transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s;}
-  .rail-label{line-height:1.2;}
-  .nav-link:hover,.nav-account-btn:hover{background:transparent;color:var(--text);}
-  .nav-link:hover .rail-icon,.nav-account-btn:hover .rail-icon{background:var(--surface-3);color:var(--text);border-color:var(--border-strong);}
-  .nav-link.active,.nav-account-btn.active{color:var(--text);background:transparent;}
-  .nav-link.active .rail-icon,.nav-account-btn.active .rail-icon{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);box-shadow:0 0 0 4px rgba(255,255,255,.06),0 6px 18px -6px rgba(255,255,255,.35);}
+  .rail-logo{flex-shrink:0;padding:0 24px;margin-bottom:22px;}
+  .rail-logo svg{display:block;width:118px;height:auto;}
+  .rail-links{display:flex;flex-direction:column;}
+  .rail-group{padding:14px 24px 5px;font-size:12px;color:#8b8b91;}
+  .nav-link,.nav-account-btn{display:flex;align-items:center;gap:13px;width:100%;min-height:40px;padding:0 24px;background:transparent;border:none;color:#d6d6d9;font-family:var(--font);font-size:15px;font-weight:600;text-align:left;flex-shrink:0;}
+  .rail-icon{position:relative;display:grid;place-items:center;width:20px;height:20px;flex-shrink:0;}
+  .nav-link:hover,.nav-account-btn:hover{background:var(--night-3);color:#fff;}
+  .nav-link,.nav-account-btn{position:relative;isolation:isolate;overflow:hidden;}
+  .nav-link::before,.nav-account-btn::before{content:"";position:absolute;z-index:-1;inset:0 14px 0 -14px;pointer-events:none;background:var(--red-btn);transform:translateX(-120%) skewX(-14deg);transition:transform .28s cubic-bezier(.2,.8,.2,1);}
+  .nav-link.active::before,.nav-account-btn.active::before{transform:skewX(-14deg);}
+  .nav-link.active,.nav-account-btn.active,.nav-link.active:hover,.nav-account-btn.active:hover{background:transparent;color:#fff;}
   .nav-account-btn{margin-top:auto;}
-  .nav-account-btn .status-dot{position:absolute;top:1px;right:1px;margin:0;border:2px solid var(--rail);width:11px;height:11px;}
+  /* The console's mileage: how many entries the journal has. */
+  .odometer{margin:auto 0 8px;padding:12px 24px;border:0;background:none;color:#8b8b91;font:12px/1.3 var(--font);text-align:left;cursor:pointer;flex-shrink:0;}
+  .odometer:hover{background:var(--night-3);color:#fff;}
+  .odometer + .nav-account-btn{margin-top:0;} .odometer[hidden] + .nav-account-btn{margin-top:auto;}
+  .drums{display:flex;gap:2px;margin-top:8px;}
+  .drum{position:relative;overflow:hidden;width:24px;height:32px;background:#1b1b1f;color:#fff;font:600 19px/32px var(--font);text-align:center;font-variant-numeric:tabular-nums;}
+  .drum:last-child{background:var(--red-btn);}
+  .drum::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.6),transparent 32%,transparent 68%,rgba(0,0,0,.6));}
+  .drum span{display:block;white-space:pre;transition:transform 1.3s cubic-bezier(.3,.9,.3,1);}
+  .nav-account-btn .status-dot{position:absolute;top:-4px;right:-5px;margin:0;width:9px;height:9px;border:0;}
 
-  .shell{margin-left:var(--rail-w);min-height:100vh;background:radial-gradient(900px 420px at 15% -120px,rgba(184,242,108,.045),transparent 70%) no-repeat,var(--shell);padding-bottom:72px;}
-  .topbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:calc(var(--page-max) + 2 * var(--gutter));margin:0 auto;padding:14px var(--gutter);background:rgba(21,21,20,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}
-  .status-chips{display:flex;gap:8px;flex-wrap:wrap;}
-  .chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text-soft);font-size:12.5px;font-weight:500;}
-  .chip b{color:var(--text);font-weight:600;}
+  .shell{margin-left:var(--rail-w);min-height:100vh;padding-bottom:56px;}
+  .topbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:14px 24px;min-height:62px;padding:10px var(--gutter);background:var(--night);color:#fff;border-bottom:1px solid var(--night-line);}
+  .status-chips{display:flex;gap:4px 18px;flex-wrap:wrap;}
+  .chip{display:inline-flex;align-items:center;gap:8px;padding:6px 0;background:transparent;color:var(--night-soft);font-size:13px;font-weight:400;text-transform:none;font-family:var(--font);}
+  .chip b{color:#fff;font-weight:400;}
   .chip .status-dot{margin:0;}
-  .chip:hover{background:var(--surface-2);color:var(--text);border-color:var(--border-strong);}
-  .topbar-brand{font-family:var(--font-display);font-size:13.5px;font-weight:600;color:var(--text-soft);letter-spacing:-.01em;white-space:nowrap;}
-  .topbar-user{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-soft);white-space:nowrap;}
-  .topbar-user[hidden]{display:none;}
-  .page{max-width:var(--page-max);margin:0 auto;padding:10px var(--gutter) 0;box-sizing:content-box;}
-  .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;margin-bottom:22px;}
-  .page-head h1{font-family:var(--font-display);font-size:32px;font-weight:650;letter-spacing:-.035em;line-height:1.15;margin:0 0 6px;color:var(--text);}
-  .page-sub{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12.5px;color:var(--text-faint);}
-  #pageDate{color:var(--text-soft);}
-  #pageDate::after{content:"·";margin-left:10px;color:var(--text-faint);}
-  .top-sub{max-width:72ch;}
+  .chip:hover{background:transparent;color:#fff;}
+  .chip:hover b{text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:5px;}
+  .quick{position:relative;margin-left:auto;width:290px;}
+  .quick-list{position:absolute;top:calc(100% + 6px);right:0;width:max(100%,360px);padding:6px;background:var(--surface);color:var(--text);border:1px solid var(--border-strong);box-shadow:0 18px 50px rgba(0,0,0,.45);}
+  .quick-list .quick-item{display:flex;align-items:baseline;justify-content:space-between;gap:14px;width:100%;min-height:40px;padding:10px 12px;background:transparent;color:var(--text);font:15px/1.3 var(--font);text-transform:none;text-align:left;white-space:normal;}
+  .quick-item span{font-size:13px;color:var(--text-soft);white-space:nowrap;}
+  .quick-list .quick-item.on,.quick-list .quick-item:hover{background:var(--surface-3);box-shadow:inset 4px 0 0 var(--red);}
+  .theme-btn{display:grid;place-items:center;}
+  .topbar button.theme-btn{width:38px;min-height:38px;padding:0;background:transparent;color:#fff;border:1px solid var(--night-line);}
+  .topbar button.theme-btn:hover{background:#fff;color:#0a0a0b;}
+  .quick svg{position:absolute;left:11px;top:50%;margin-top:-8px;color:var(--night-soft);pointer-events:none;}
+  .quick input[type=text]{width:100%;min-height:38px;height:38px;padding:0 34px 0 36px;background:var(--night-2);border:1px solid var(--night-line);color:#fff;font-size:14px;}
+  .quick input[type=text]::placeholder{color:var(--night-soft);}
+  .quick input[type=text]:hover{border-color:rgba(255,255,255,.35);}
+  .quick input[type=text]:focus{background:#fff;color:#0a0a0b;border-color:#fff;box-shadow:0 0 0 2px var(--red);}
+  .quick kbd{position:absolute;right:9px;top:50%;margin-top:-10px;padding:0 6px;height:20px;display:grid;place-items:center;border:1px solid var(--night-line);font:12px var(--font);color:var(--night-soft);pointer-events:none;}
+  .quick input:focus ~ kbd{display:none;}
+  .topbar-brand{font-size:13px;color:var(--night-soft);white-space:nowrap;}
+  .topbar-brand:not([hidden]) + .topbar-user{display:none;}
+  .topbar-user{display:flex;align-items:center;gap:12px;font-size:13px;color:#fff;white-space:nowrap;}
+  .topbar button.ghost{background:transparent;color:#fff;border-color:var(--night-line);min-height:38px;}
+  .topbar button.ghost:hover{background:#fff;color:#0a0a0b;border-color:#fff;}
 
-  .status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;vertical-align:1px;background:var(--text-faint);}
-  .status-dot.good{background:var(--lime);box-shadow:0 0 8px rgba(184,242,108,.65);}
-  .status-dot.warn{background:var(--amber);box-shadow:0 0 8px rgba(245,170,61,.55);}
-  .status-dot.critical{background:var(--danger);box-shadow:0 0 8px rgba(240,90,75,.55);}
-  .saved-login{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;color:var(--text-soft);}
-  .saved-login b{color:var(--text);font-weight:600;}
+  /* The stage: the section's name, and a car in the dark whose tail light
+     comes on with every section and runs while the console waits. */
+  .stage{position:relative;overflow:hidden;background:var(--night);color:#fff;}
+  .stage::before{content:"";position:absolute;inset:auto 0 0;height:62px;background:linear-gradient(#1b1b1f,#0a0a0b);}
+  .cities{bottom:58px;width:min(66%,712px);height:calc(100% - 58px);-webkit-mask:linear-gradient(90deg,transparent,#000 42%,#000 88%,transparent);mask:linear-gradient(90deg,transparent,#000 42%,#000 88%,transparent);}
+  .stage .cities,.stage .car{translate:calc(var(--look,0) * var(--deep,1) * 1px) 0;transition:translate .35s ease-out;}
+  .stage .cities{--deep:-7;right:max(-10px,calc((100% - var(--page-max) - 2 * var(--gutter)) / 2 - 90px));} .stage .car{--deep:9;}
+  .page-head{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:20px;min-height:236px;max-width:calc(var(--page-max) + 2 * var(--gutter));margin:0 auto;padding:26px var(--gutter) 28px;}
+  .page-head h1{font-family:var(--font-wide);font-size:clamp(24px,2.35vw,40px);font-weight:700;line-height:1.08;text-transform:uppercase;margin:0 0 10px;max-width:min(100%,19em);text-wrap:balance;}
+  .page-sub{display:flex;align-items:baseline;gap:12px;font-size:15px;color:#d3d3d6;}
+  .page-sub::before{content:"";flex-shrink:0;width:6px;height:6px;background:var(--red);transform:translateY(-3px);}
+  .stage.turn h1{animation:title-in .45s cubic-bezier(.2,.8,.2,1);}
+  @keyframes title-in{from{clip-path:inset(0 100% 0 0);transform:translateX(-14px);}to{clip-path:inset(0 -5% 0 0);transform:none;}}
+  .car{position:absolute;right:max(-40px,calc((100% - var(--page-max) - 2 * var(--gutter)) / 2));bottom:-8px;width:min(42%,476px);height:auto;pointer-events:none;}
+  .car .rim{fill:none;stroke:url(#carRim);stroke-width:1.6;}
+  .car .beam{transform-origin:450px 0;}
+  .car .halo{opacity:.85;}
+  .car .runner{opacity:0;}
+  .turn .car .beam{animation:beam-on .75s cubic-bezier(.16,.9,.25,1);}
+  .turn .car .halo{animation:halo-on 1.1s ease-out;}
+  @keyframes beam-on{0%{transform:scaleX(.02);opacity:0;}20%{opacity:1;}100%{transform:none;opacity:1;}}
+  @keyframes halo-on{0%,30%{opacity:0;}65%{opacity:1;}100%{opacity:.85;}}
+  .busy .car .lit{opacity:.35;}
+  .busy .car .runner{opacity:1;animation:run 1s cubic-bezier(.45,0,.55,1) infinite alternate;}
+  .car .lit{transition:opacity .3s;}
+  @keyframes run{from{transform:translateX(-250px);}to{transform:translateX(250px);}}
+  .car .hazard{opacity:0;filter:drop-shadow(0 0 14px #ffb020);}
+  .done .car .hazard{animation:hazard .42s step-end 3;}
+  @keyframes hazard{0%{opacity:1;}55%{opacity:0;}}
+  .cities{position:absolute;pointer-events:none;}
+  .cities .city{opacity:0;transform:translateY(26px);transition:opacity .7s,transform .9s cubic-bezier(.2,.8,.2,1);}
+  [data-city="almaty"] .cities .almaty,[data-city="astana"] .cities .astana{opacity:1;transform:none;}
+  .beacon{animation:beacon 2.4s ease-in-out infinite;}
+  @keyframes beacon{50%{opacity:.15;}}
+  .car{overflow:visible;}
+  .trails path{stroke-width:2.500;}
+  .trails .tw{stroke:#ffe9c4;} .trails .tr{stroke:#ff3038;}
+  .trails .still{opacity:.3;}
+  .trails .still path{stroke-width:1.500;}
+  .trails .move{opacity:0;transition:opacity .5s;filter:drop-shadow(0 0 5px currentColor);}
+  .trails .move path{stroke-dasharray:240 5000;stroke-dashoffset:240;}
+  .busy .trails .move,.turn .trails .move{opacity:1;}
+  .turn .trails .move path{animation:trail 1.1s calc(var(--i) * .13s) ease-in both;}
+  .busy .trails .move path{animation:trail .8s calc(var(--i) * -.27s) linear infinite;}
+  @keyframes trail{from{stroke-dashoffset:240;}to{stroke-dashoffset:-1700;}}
+  .busy #carAll{animation:drive .22s ease-in-out infinite alternate;}
+  @keyframes drive{to{transform:translateY(-1.600px);}}
+  /* The sky keeps the real time. */
+  [data-time]{--sky:#4d5668;--glow:#69738a;--snow:#dfe4ee;}
+  [data-time="dawn"]{--sky:#d9785a;--glow:#ffb27a;--snow:#ffd9c7;}
+  [data-time="day"]{--sky:#7793b8;--glow:#c4d6ec;--snow:#fff;}
+  [data-time="dusk"]{--sky:#b2333c;--glow:#ff7a4a;--snow:#f7b9ad;}
+  .cities .sky{stop-color:var(--sky);} .cities .glow{stop-color:var(--glow);} .cities .snow{fill:var(--snow);}
+  /* Paints: a click on the car takes the next one. */
+  .car{--p1:#34343a;--p2:#1b1b1f;--p3:#101013;--p4:#050506;}
+  .car[data-paint="white"]{--p1:#fbfbfd;--p2:#d3d4da;--p3:#8d8f98;--p4:#26262a;}
+  .car[data-paint="red"]{--p1:#e01c25;--p2:#a00f16;--p3:#5a090d;--p4:#170304;}
+  .car[data-paint="silver"]{--p1:#a4a8b2;--p2:#6b6f79;--p3:#3e4149;--p4:#121215;}
+  .car .p1{stop-color:var(--p1);} .car .p2{stop-color:var(--p2);} .car .p3{stop-color:var(--p3);} .car .p4{stop-color:var(--p4);}
+  .car stop{transition:stop-color .5s;}
+  /* On a phone the text lies over the car. */
+  @media (max-width:860px){.car[data-paint="white"],.car[data-paint="silver"]{opacity:.28;}}
+  /* New Year, December 15 to January 10. The lights blink in steps: a few
+     repaints a second at most. */
+  .newyear{display:none;}
+  [data-newyear] .newyear{display:inline;}
+  .bulbs{animation:bulbs 2.4s calc(var(--i) * -.8s) step-end infinite;}
+  .done .bulbs{animation-duration:.42s;animation-delay:calc(var(--i) * -.14s);}
+  @keyframes bulbs{0%{opacity:1;}66%{opacity:.22;}}
+  .flake{position:absolute;top:-12px;border-radius:50%;background:#fff;pointer-events:none;animation:fall linear infinite;}
+  .spark{position:absolute;width:3px;height:3px;border-radius:50%;pointer-events:none;}
+  @keyframes fall{to{transform:translate(-60px,280px);}}
+  .stage[data-newyear] .car{width:min(38%,432px);}
+  /* Lies over the car, under the heading and the city switch. */
+  .stage .paint-btn{position:absolute;right:max(-40px,calc((100% - var(--page-max) - 2 * var(--gutter)) / 2));bottom:0;width:min(38%,432px);height:200px;max-height:92%;min-height:0;padding:0;border:0;background:none;cursor:pointer;}
+  .page-head{pointer-events:none;}
+  .page-head button{pointer-events:auto;}
+
+  .page{font-size:16px;font-weight:var(--body-weight);max-width:calc(var(--page-max) + 2 * var(--gutter));margin:0 auto;padding:28px var(--gutter) 0;}
+  .page-note{margin:26px 0 0;font-size:14px;color:var(--text-soft);}
+  #pageDate{color:var(--text-soft);margin-right:8px;}
+
+  .status-dot{display:inline-block;width:8px;height:8px;margin-right:8px;vertical-align:1px;background:#85858b;}
+  .status-dot.good{background:#2fc47f;}
+  .status-dot.warn{background:#f3a72e;}
+  .status-dot.critical{background:var(--red);}
+  .saved-login{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-soft);}
+  .saved-login b{color:var(--text);}
   .saved-login-actions{display:flex;align-items:center;gap:6px;}
-  button.icon-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 8px;}
-  button.icon-btn:hover{color:var(--danger-dark);border-color:rgba(255,123,109,.4);background:var(--danger-soft);}
+  button.icon-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;}
+  button.icon-btn:hover{color:#fff;border-color:var(--red-btn);background:var(--red-btn);}
   .card-head .pill{margin-left:auto;}
-  .steps{display:flex;flex-direction:column;gap:16px;}
-  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px 24px;box-shadow:var(--shadow);}
-  .card-head{display:flex;align-items:center;gap:10px;margin-bottom:18px;}
-  .card-head h2{font-family:var(--font-display);font-size:16.5px;font-weight:600;margin:0;color:var(--text);letter-spacing:-.015em;text-transform:none;}
-  .card-body{padding-left:0;}
-  label.field-label{display:block;font-size:12px;font-weight:500;color:var(--text-soft);margin:0 0 6px;}
-  .row{display:flex;gap:10px;align-items:flex-end;margin-bottom:14px;flex-wrap:wrap;}
+  .steps{display:flex;flex-direction:column;gap:20px;}
+  .card{background:var(--surface);border:1px solid var(--border);padding:26px 28px;}
+  .card-head{display:flex;align-items:center;gap:12px;margin-bottom:20px;}
+  .card-head h2,.step-head{font-family:var(--font-wide);font-size:14px;font-weight:700;line-height:1.3;text-transform:uppercase;margin:0;}
+  label.field-label{display:block;font-size:15px;color:var(--text);margin:0 0 7px;}
+  .row{display:flex;gap:12px;align-items:flex-end;margin-bottom:18px;flex-wrap:wrap;}
   .row:last-child{margin-bottom:0;}
   .field-group{display:flex;flex-direction:column;flex:1;min-width:200px;}
   .field-group.narrow{flex:none;min-width:64px;width:64px;}
-  input[type=text],input[type=password],textarea{
-    padding:10px 13px;border:1px solid var(--border);border-radius:var(--radius-sm);font:inherit;
-    background:var(--surface-2);color:var(--text);transition:border-color .15s,box-shadow .15s,background-color .15s;
-  }
-  textarea{resize:vertical;}
+  input[type=text],input[type=password],textarea{min-height:46px;padding:11px 14px;border:1px solid var(--border-strong);border-radius:0;font:inherit;font-size:16px;background:var(--surface);color:var(--text);transition:border-color .15s,box-shadow .15s;}
+  textarea{resize:vertical;line-height:1.5;}
+  textarea[rows="1"]{height:48px;resize:none;overflow:hidden;}
   input[type=text]::placeholder,input[type=password]::placeholder,textarea::placeholder{color:var(--text-faint);}
-  input[type=text]:hover,input[type=password]:hover,textarea:hover{border-color:var(--border-strong);}
-  input[type=text]:focus,input[type=password]:focus,textarea:focus{outline:none;border-color:rgba(184,242,108,.55);background:#262624;box-shadow:0 0 0 4px rgba(184,242,108,.1);}
-  .subsection{padding:14px 16px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:14px;}
-  .subsection:last-of-type{margin-bottom:0;}
-  .subsection-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);margin-bottom:12px;}
-  .city-picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-  .city-picker-label{font-size:12.5px;font-weight:500;color:var(--text-faint);}
-  .city-tabs{margin-bottom:0;}
-  .tabs{display:flex;gap:2px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:4px;margin-bottom:20px;width:fit-content;}
-  .tab-btn,.city-btn{background:transparent;color:var(--text-soft);font-weight:500;font-size:13px;padding:6px 15px;border-radius:999px;}
-  .tab-btn:hover,.city-btn:hover{background:var(--surface-2);color:var(--text);}
-  .tab-btn.active{background:var(--surface-3);color:var(--text);box-shadow:inset 0 0 0 1px var(--border-strong);}
-  .tab-btn.active:hover{background:var(--surface-3);}
-  .city-btn.active{background:var(--lime);color:var(--lime-ink);font-weight:600;box-shadow:0 0 18px rgba(184,242,108,.25);}
-  .city-btn.active:hover{background:var(--lime);color:var(--lime-ink);}
-  .hint{font-size:12px;color:var(--text-faint);margin-top:7px;}
+  input[type=text]:hover,input[type=password]:hover,textarea:hover{border-color:var(--text);}
+  input[type=text]:focus,input[type=password]:focus,textarea:focus{outline:none;border-color:var(--text);box-shadow:inset 0 -3px 0 var(--red);}
+
+  /* Segments, as in the company site's filters. */
+  .tabs{display:flex;gap:4px;border:1px solid var(--border-strong);padding:4px;margin-bottom:24px;width:fit-content;background:var(--surface);}
+  .tab-btn,.city-btn,.limit-btn{min-height:36px;padding:0 20px;background:transparent;color:var(--text);font-size:14px;}
+  .tab-btn:hover,.city-btn:hover,.limit-btn:hover{background:var(--surface-3);color:var(--text);}
+  .tab-btn.active,.tab-btn.active:hover,.limit-btn.active,.limit-btn.active:hover{background:var(--text);color:var(--surface);}
+  .city-picker-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .city-tabs{transform:skewX(-12deg);margin:0 0 0 5px;background:rgba(10,10,11,.72);border-color:rgba(255,255,255,.34);}
+  .city-btn{color:#fff;min-width:122px;}
+  .city-btn span{display:inline-block;transform:skewX(12deg);}
+  .city-btn:hover{background:var(--night-3);color:#fff;}
+  .city-btn.active,.city-btn.active:hover{background:var(--red-btn);color:#fff;}
+
+  .hint{font-size:14px;color:var(--text-soft);margin-top:8px;}
   .schema-json{margin:2px 0 8px;}
-  .schema-json summary{cursor:pointer;font-size:12px;color:var(--text-soft);}
+  .schema-json summary{cursor:pointer;font-size:13px;color:var(--text-soft);}
   .schema-json summary:hover{color:var(--text);}
   .schema-json pre{margin-top:6px;max-height:320px;overflow:auto;}
-  code{background:var(--surface-3);color:var(--text);border-radius:6px;padding:1px 6px;font-size:11.5px;font-family:var(--mono);}
-  .checkbox-row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-soft);margin-bottom:14px;cursor:pointer;user-select:none;}
-  .checkbox-row:hover{color:var(--text);}
-  .checkbox-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--lime);cursor:pointer;}
-  .checkbox-line{display:flex;flex-wrap:wrap;gap:0 24px;}
-  .list .field.list-error{background:var(--danger-soft);border-color:rgba(240,90,75,.3);}
-  .list .field.list-error .k{color:var(--danger-dark);}
-  .list .field.list-ok .status{color:var(--lime);font-weight:600;}
-  .secret{display:inline-block;padding:2px 10px;border-radius:8px;background:var(--lime-soft);border:1px solid rgba(184,242,108,.35);font-family:var(--mono);font-size:14px;font-weight:600;color:var(--lime);user-select:all;letter-spacing:.02em;cursor:pointer;transition:background-color .15s,border-color .15s;}
-  .secret:hover{background:rgba(184,242,108,.2);border-color:rgba(184,242,108,.6);}
-  .secret.copied::after{content:"";display:inline-block;width:17px;height:17px;margin-left:8px;vertical-align:-3px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 15 2 2 4-4'/%3E%3Crect x='8' y='8' width='14' height='14' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 15 2 2 4-4'/%3E%3Crect x='8' y='8' width='14' height='14' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E") center/contain no-repeat;}
-  .list .field.list-warn{background:var(--amber-bg);border-color:rgba(245,170,61,.35);}
-  .list .field.list-warn .status{color:var(--text);font-weight:600;}
-  .presence{display:block;margin-top:3px;font-size:12px;}
-  .presence.idle{color:var(--text-soft);font-weight:500;}
-  .presence.active{color:var(--amber);}
-  .list .field.list-error .presence{color:var(--danger-dark);font-weight:500;}
-  button{
-    padding:9px 18px;border:none;border-radius:999px;background:var(--accent);color:var(--accent-ink);
-    font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;
-    transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,transform .06s;
-  }
-  button:hover{background:var(--accent-dark);}
-  button:active{transform:scale(.98);}
-  button:focus-visible{outline:2px solid rgba(184,242,108,.7);outline-offset:2px;}
-  button:disabled{background:var(--surface-3);color:var(--text-faint);cursor:not-allowed;transform:none;}
-  button.danger{background:var(--danger);color:#fff;box-shadow:0 8px 24px -10px rgba(240,90,75,.7);}
-  button.danger:hover{background:var(--danger-dark);}
-  button.danger:disabled{background:var(--surface-3);color:var(--text-faint);box-shadow:none;}
-  button.ghost{background:var(--surface-2);color:var(--text);border:1px solid var(--border);padding:6px 13px;font-size:12.5px;font-weight:500;}
-  button.ghost:hover{background:var(--surface-3);border-color:var(--border-strong);}
-  button.ghost:disabled{opacity:.45;cursor:not-allowed;background:transparent;border-color:var(--border);}
-  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid transparent;}
-  .pill.good{background:var(--lime-soft);color:var(--lime);border-color:rgba(184,242,108,.25);}
-  .pill.warn{background:var(--amber-soft);color:var(--amber);border-color:rgba(245,170,61,.28);}
-  .pill.critical{background:var(--danger-soft);color:var(--danger-dark);border-color:rgba(240,90,75,.3);}
-  .pill.neutral{background:var(--surface-2);color:var(--text-soft);border-color:var(--border);}
-  .result-card{background:var(--surface-2);border:1px solid var(--border);border-radius:16px;padding:4px 16px;margin-top:12px;}
-  .field{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px;}
+  code{white-space:nowrap;background:var(--surface-3);padding:1px 6px;font-size:14px;font-family:var(--mono);}
+  .checkbox-row{display:flex;align-items:center;gap:10px;min-height:30px;color:var(--text);margin-bottom:14px;cursor:pointer;user-select:none;}
+  .checkbox-row input[type=checkbox]{width:19px;height:19px;margin:0;accent-color:var(--text);cursor:pointer;}
+  .checkbox-line{display:flex;flex-wrap:wrap;gap:0 28px;}
+
+  button{min-height:46px;padding:0 26px;border:1px solid transparent;border-radius:0;background:var(--text);color:var(--surface);font-family:var(--font);font-size:15px;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s,color .15s;}
+  button:hover{background:var(--text-hover);}
+  button:focus-visible,.number-link:focus-visible,summary:focus-visible,input[type=checkbox]:focus-visible{outline:3px solid var(--red);outline-offset:2px;}
+  .rail button:focus-visible,.topbar button:focus-visible,.stage button:focus-visible{outline-color:#fff;outline-offset:-3px;}
+  button:disabled,button:disabled:hover{background:var(--surface-3);color:var(--text-faint);cursor:not-allowed;}
+  button.danger{background:var(--red-btn);color:#fff;}
+  button.danger:hover{background:var(--red-dark);}
+  button.danger:disabled{background:var(--surface-3);color:var(--text-faint);}
+  button.ghost{min-height:36px;padding:0 15px;background:var(--surface);color:var(--text);border-color:var(--border-strong);font-family:var(--font);font-size:15px;font-weight:var(--body-weight);text-transform:none;}
+  button.ghost:hover{background:var(--text);color:var(--surface);border-color:var(--text);}
+  button.ghost:disabled{background:transparent;color:var(--text-faint);border-color:var(--border);}
+
+  /* The slant of the logo, on what is pressed to go on. The shape is drawn
+     behind the label, so the label and the focus ring stay straight. */
+  .page button:not(.ghost,.tab-btn,.limit-btn,.banner-close){--shape:var(--text);position:relative;isolation:isolate;margin-left:5px;padding:0 30px;background:none;}
+  .page button:not(.ghost,.tab-btn,.limit-btn,.banner-close)::before{content:"";position:absolute;z-index:-1;inset:0;background:var(--shape);transform:skewX(-12deg);transition:background-color .15s,transform .18s cubic-bezier(.2,.8,.2,1);}
+  .page button:not(.ghost,.tab-btn,.limit-btn,.banner-close):hover{--shape:var(--text-hover);}
+  .page button.danger:not(.ghost){--shape:var(--red-btn);}
+  .page button.danger:not(.ghost):hover{--shape:var(--red-dark);}
+  .page button:not(.ghost,.tab-btn,.limit-btn,.banner-close):hover::before{transform:skewX(-12deg) scaleX(1.03);}
+  .page button:not(.ghost,.tab-btn,.limit-btn,.banner-close):disabled{--shape:var(--surface-3);}
+  .page button:not(.ghost,.tab-btn,.limit-btn,.banner-close):disabled::before{transform:skewX(-12deg);}
+  .pill{display:inline-flex;align-items:center;font-size:14px;font-weight:600;padding:2px 10px;}
+  .pill.good{background:var(--good-soft);color:var(--good);}
+  .pill.warn{background:var(--warn-soft);color:var(--warn);}
+  .pill.critical{background:var(--red-soft);color:var(--red-text);}
+  .pill.neutral{background:var(--surface-3);color:var(--text-soft);}
+  .result-card{background:var(--surface);border:1px solid var(--border);padding:4px 18px;margin-top:12px;}
+  .field{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--border);}
   .field:last-child{border-bottom:none;}
-  .field .k{color:var(--text-soft);flex-shrink:0;}
-  .field .v{font-weight:500;text-align:right;color:var(--text);min-width:0;overflow-wrap:anywhere;}
-  .form-step-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);margin:4px 0 12px;}
-  .form-step-title ~ .form-step-title{margin-top:20px;padding-top:16px;border-top:1px solid var(--border);}
+  .field .k{color:var(--text-soft);flex-shrink:0;max-width:45%;}
+  .field .v{text-align:right;min-width:0;overflow-wrap:anywhere;}
+  .form-step-title,.approvals-title{font-weight:700;margin:0 0 12px;}
+  .form-step-title ~ .form-step-title{margin-top:24px;padding-top:20px;border-top:1px solid var(--border);}
   .neighbors-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-  .radius-label{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-soft);}
-  .radius-label input{width:52px;padding:6px 8px;}
-  .neighbor-meta{display:block;font-weight:400;font-size:12px;color:var(--text-faint);}
-  .list .field.neighbor.picked{border-color:rgba(184,242,108,.45);background:var(--lime-soft);}
-  .split-main .list:not(:empty) + .checkbox-line{margin-top:14px;}
+  .radius-label{display:flex;align-items:center;gap:7px;color:var(--text-soft);}
+  .radius-label input[type=text]{width:50px;min-height:36px;padding:4px 8px;text-align:center;}
+  .neighbor-meta{display:block;font-weight:var(--body-weight);font-size:14px;color:var(--text-soft);}
+  .list .field.neighbor.picked{border-color:var(--text);box-shadow:inset 4px 0 0 var(--text);}
+  .neighbors-row ~ .checkbox-line{margin-top:18px;}
   .form-submit{margin-top:18px;}
-  .approvals{padding:12px 0 10px;}
-  .approvals-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);margin-bottom:8px;}
-  .approvals-note{font-size:12.5px;color:var(--danger-dark);overflow-wrap:anywhere;}
-  .approval{padding:9px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:6px;font-size:12.5px;background:var(--surface-2);}
-  .approval.current{border-color:rgba(245,170,61,.4);background:var(--amber-bg);}
+  .approvals{padding:14px 0 12px;}
+  .approvals-note{color:var(--red-text);overflow-wrap:anywhere;}
+  .approval{padding:10px 14px;border:1px solid var(--border);margin-bottom:6px;font-size:15px;}
+  .approval.current{border-color:var(--warn-line);background:var(--warn-soft);}
   .approval.quiet{display:none;}
   .approvals.show-all .approval.quiet{display:block;}
   .approval-head{display:flex;align-items:baseline;gap:8px;}
-  .approval-pos{color:var(--text-faint);font-variant-numeric:tabular-nums;min-width:18px;}
-  .approval-owner{font-weight:600;color:var(--text);flex:1;min-width:0;overflow-wrap:anywhere;}
+  .approval-pos{color:var(--text-soft);font-variant-numeric:tabular-nums;min-width:18px;}
+  .approval-owner{font-weight:700;flex:1;min-width:0;overflow-wrap:anywhere;}
   .approval-status{color:var(--text-soft);text-align:right;}
-  .approval-meta{color:var(--text-faint);margin:2px 0 0 26px;}
-  .approval-comment{margin:6px 0 0 26px;padding:7px 11px;border-left:2px solid var(--amber);background:rgba(255,255,255,.025);border-radius:0 8px 8px 0;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;}
-  .approvals-toggle{margin-top:2px;}
-  .list{display:flex;flex-direction:column;gap:6px;margin-top:10px;}
-  .list .field{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;align-items:center;}
-  .list .field .k{font-weight:500;color:var(--text);flex-shrink:1;min-width:0;overflow-wrap:anywhere;}
-  pre{background:#121211;border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;font-size:12px;font-family:var(--mono);overflow-x:auto;white-space:pre-wrap;word-break:break-word;color:var(--text-soft);}
-  .msg{font-size:12.5px;margin-top:10px;color:var(--text-soft);overflow-wrap:anywhere;}
-  .msg:empty{margin-top:0;}
-  .results-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;}
-  .msg.error{color:var(--danger-dark);}
-  .msg.info{color:var(--text-soft);}
+  .approval-meta{color:var(--text-soft);margin:2px 0 0 26px;}
+  .approval-comment{margin:8px 0 2px 26px;padding:8px 12px;background:var(--surface-3);white-space:pre-wrap;overflow-wrap:anywhere;}
+  .approvals-toggle{margin-top:4px;}
 
-  /* Two-column layouts: stacked by default, side by side once there is room.
-     Left (.split-main) is what the operator fills in, right (.split-side) is
-     what comes back — ticket details, a plan, execution results. */
-  .split{display:grid;grid-template-columns:minmax(0,1fr);gap:0 28px;align-items:start;}
-  .split-side .result-card{margin-top:12px;}
-  .split-side > .row{margin-top:14px;}
+  .list{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
+  .list .field{background:var(--surface);border:1px solid var(--border);padding:12px 16px;align-items:center;}
+  .list .field .k{font-weight:700;color:var(--text);flex-shrink:1;min-width:0;overflow-wrap:anywhere;}
+  .list .field.list-ok .status{color:var(--good);}
+  .list .field.list-error{background:var(--red-soft);border-color:var(--red-line);}
+  .list .field.list-error .k,.list .field.list-error .v{color:var(--red-text);}
+  .list .field.list-warn{background:var(--warn-soft);border-color:var(--warn-line);}
+  /* Plans and results: whose it is on one line, what happens under it. */
+  .split-side .list .field,#cardPlanList .field,#cardPasswordMsg .field{flex-direction:column;align-items:flex-start;gap:3px;}
+  .split-side .list .field .v,#cardPlanList .field .v,#cardPasswordMsg .field .v{text-align:left;}
+  .split-side .list .field .k,#cardPlanList .field .k,#cardPasswordMsg .field .k{max-width:none;flex:none;}
+  .facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 16px;margin-top:4px;font-size:15px;color:var(--text);}
+  .facts > :nth-child(odd){color:var(--text-soft);}
+  .split-side .list .field .v:has(.facts){width:100%;}
+  .presence{display:block;margin-top:4px;font-size:14px;}
+  .presence.idle{color:var(--text-soft);}
+  .presence.active{color:var(--warn);}
+  .list .field.list-error .presence{color:var(--red-text);}
+  /* A new password looks like a number plate: the thing to take away. */
+  .secret{display:inline-block;margin:3px 0;padding:3px 12px;background:var(--surface);border:2px solid var(--text);border-radius:5px;font-family:var(--mono);font-size:16px;font-weight:600;color:var(--text);user-select:all;letter-spacing:.03em;cursor:pointer;}
+  .secret:hover{background:var(--text);color:var(--surface);}
+  .secret.copied{background:var(--good);border-color:var(--good);color:#fff;}
+  .secret.copied::after{content:"✓";margin-left:9px;font-family:var(--font);}
+  pre{background:var(--surface-2);border:1px solid var(--border);padding:12px 14px;font-size:13px;font-family:var(--mono);overflow-x:auto;white-space:pre-wrap;word-break:break-word;color:var(--text-soft);}
+  .msg{font-size:15px;margin-top:12px;color:var(--text-soft);overflow-wrap:anywhere;}
+  .msg:empty{margin-top:0;}
+  .msg.error{color:var(--red-text);}
+  .results-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;color:var(--text);}
+
+  /* What the operator fills in on the left, what comes back on the right;
+     stacked until there is room. */
+  .split{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:start;}
+  .step-head{display:flex;align-items:center;gap:12px;margin-bottom:20px;min-height:28px;}
+  .step-head b{display:grid;place-items:center;width:32px;height:28px;clip-path:polygon(18% 0,100% 0,82% 100%,0 100%);background:var(--text);color:var(--surface);font-size:13px;}
+  .split-side .step-head b{background:var(--surface-3);color:var(--text-faint);transition:background-color .2s,color .2s;}
+  .split-side:has(.list:not(:empty), .result-card:not([hidden])) .step-head b{background:var(--red-btn);color:#fff;}
+  .split-side > .row{margin-top:18px;}
+  .split-side .list .field,.split-side .result-card,#journalList .field{animation:row-in .32s cubic-bezier(.2,.8,.2,1) backwards;}
+  .split-side .list .field:nth-child(2){animation-delay:.05s;} .split-side .list .field:nth-child(3){animation-delay:.1s;} .split-side .list .field:nth-child(n+4){animation-delay:.15s;}
+  @keyframes row-in{from{opacity:0;transform:translateX(18px);}}
+  .app-section{animation:section-in .35s cubic-bezier(.2,.8,.2,1);}
+  @keyframes section-in{from{opacity:0;transform:translateY(12px);}}
   .split-placeholder{display:none;}
-  .login-column,.side-column{display:flex;flex-direction:column;gap:16px;}
-  .code-banner{position:relative;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding:11px 16px;border:1px solid rgba(245,170,61,.35);background:var(--amber-bg);border-radius:14px;color:var(--text);font-weight:500;}
-  .code-banner::before{content:"⚠";color:var(--amber);font-size:15px;margin-right:-4px;}
-  .code-banner button{margin-left:auto;}
-  .code-banner .banner-close{position:absolute;top:-9px;right:-9px;margin:0;display:grid;place-items:center;width:24px;height:24px;padding:0;background:var(--amber-bg);color:var(--text-soft);border:1px solid rgba(245,170,61,.35);}
-  .code-banner .banner-close:hover{background:var(--surface-3);color:var(--text);}
-  .code-box{margin:12px 0 0;padding:14px;border:1px solid rgba(245,170,61,.35);background:var(--amber-bg);border-radius:14px;}
-  .code-box input{font-size:18px;letter-spacing:.25em;font-variant-numeric:tabular-nums;font-family:var(--mono);}
+  .login-column,.side-column{display:flex;flex-direction:column;gap:20px;}
+  .code-banner{position:relative;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px;padding:13px 18px;border:1px solid var(--warn-line);background:var(--warn-soft);}
+  .code-banner button{margin-left:auto;min-height:38px;}
+  .code-banner .banner-close{margin:0;display:grid;place-items:center;width:38px;padding:0;background:transparent;color:var(--text);}
+  .code-banner .banner-close:hover{background:var(--text);color:var(--surface);}
+  .code-box{margin:14px 0 0;padding:16px;border:1px solid var(--warn-line);background:var(--warn-soft);}
+  .code-box input[type=text]{font-size:20px;letter-spacing:.25em;font-family:var(--mono);}
   .screenshot-btn{margin-top:10px;}
-  .crm-screenshot{display:block;width:100%;margin-top:10px;border:1px solid var(--border);border-radius:var(--radius-sm);}
-  .webitel-city{padding:14px 0;border-bottom:1px solid var(--border);}
+  .crm-screenshot{display:block;width:100%;margin-top:10px;border:1px solid var(--border);}
+  .webitel-city{padding:18px 0;border-bottom:1px solid var(--border);}
   .webitel-city:first-child{padding-top:0;}
   .webitel-city:last-child{border-bottom:none;padding-bottom:0;}
-  .webitel-city [data-role="form"]{margin-bottom:12px;}
-  .webitel-city-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;}
-  .webitel-city-head b{font-weight:600;}
-  .webitel-city-login{font-size:12.5px;color:var(--text-soft);margin-bottom:8px;}
-  .webitel-city-login b{color:var(--text);}
+  .webitel-city [data-role="form"]{margin-bottom:14px;}
+  .webitel-city-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;}
   .steps.cols-2 > .login-column{order:-1;}
-  @media (min-width:1000px){
-    .steps.cols-2 > .login-column{order:0;}
+  @media (min-width:1100px){
     .split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
-    .split.form-split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);}
+    /* The plan's half reaches the card's edges, in the ground's grey. */
+    .card-body > .split-main,.tab-panel > .split-main{padding-right:4px;}
+    .split.form-split,.split.ticket-split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:stretch;gap:28px;}
+    .split-side{background:var(--plan);padding:22px 24px 26px;margin:-26px -28px -26px 0;padding-top:26px;}
+    .tab-panel > .split-side{margin-top:0;border-top:1px solid var(--border);}
+    .tab-panel > .split-main{padding-top:26px;}
     .split-side .msg{margin-top:0;}
-    .split-side .msg:first-child:empty + *{margin-top:0;}
     .split-side .msg:not(:empty) + .result-card{margin-top:10px;}
     .split-side .result-card{margin-top:0;}
     /* Shown only while the right column has nothing real in it yet. */
-    .split-side:not(:has(.msg:not(:empty), .list:not(:empty), .result-card:not([hidden]), .row:not([hidden]))) > .split-placeholder{
-      display:flex;align-items:center;justify-content:center;text-align:center;min-height:210px;padding:24px 32px;
-      border:1px solid var(--border);border-radius:16px;color:var(--text-faint);font-size:13px;
-      background:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.2px) 0 0/18px 18px,#171716;
-    }
-    .steps.cols-2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start;}
+    .split-side:not(:has(.msg:not(:empty), .list:not(:empty), .result-card:not([hidden]), .row:not([hidden]))) > .split-placeholder{display:flex;align-items:center;min-height:170px;max-width:34ch;color:var(--text-soft);font-size:16px;}
+    .steps.cols-2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;}
   }
 
-  .list .field.journal{display:grid;grid-template-columns:104px minmax(0,1fr) minmax(0,auto);gap:4px 16px;align-items:baseline;}
+  .list .field.journal{display:grid;grid-template-columns:128px minmax(0,1fr) minmax(0,auto);gap:4px 18px;align-items:baseline;}
+  #journalList{gap:0;}
+  #journalList .field.journal{border-width:1px 0 0;padding:12px 8px;}
+  #journalList .field.journal:hover{background:var(--surface-2);}
   .journal-when{color:var(--text-soft);font-variant-numeric:tabular-nums;white-space:nowrap;}
   .journal-what{min-width:0;overflow-wrap:anywhere;}
-  .journal-what b{font-weight:600;margin-right:4px;}
-  .journal-note{display:block;font-size:12px;color:var(--text-soft);}
+  .journal-what b{margin-right:4px;}
+  .journal-note{display:block;font-size:14px;color:var(--text-soft);}
   .journal-who{color:var(--text-soft);text-align:right;overflow-wrap:anywhere;}
-  .journal-more{margin-top:14px;}
+  .journal-more{margin-top:16px;}
+  .number-link{color:inherit;text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:4px;}
+  .number-link:hover{color:var(--red-text);}
+  .next{padding:16px 0 14px;}
+  .next .row{margin:0;gap:8px;}
+  .card-actions{gap:8px;margin-top:16px;align-items:center;}
+  #cardMsg:not(.error):not(:empty){font-family:var(--font-wide);font-weight:700;font-size:20px;color:var(--text);margin:22px 0 14px;}
+  #cardPlan,#cardPasswordMsg{scroll-margin:80px;}
+  #cardInfo{margin-top:0;}
+  .card-main{display:flex;flex-direction:column;}
+  .card-main > #cardActions{order:-1;margin:0 0 14px;}
   .journal-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
   .journal-bar .msg{margin:0;}
-  .journal-limits{width:auto;margin:0 0 0 auto;}
-  .limit-btn{background:transparent;color:var(--text-soft);font-weight:500;font-size:13px;padding:5px 12px;border-radius:999px;}
-  .limit-btn:hover{background:var(--surface-2);color:var(--text);}
-  .limit-btn.active,.limit-btn.active:hover{background:var(--surface-3);color:var(--text);box-shadow:inset 0 0 0 1px var(--border-strong);}
+  .journal-limits{margin:0 0 0 auto;}
+  .limit-btn{min-height:30px;padding:0 12px;}
 
   /* Low windows: everything in the rail has to fit. */
-  @media (max-height:840px) and (min-width:761px){
-    .rail{padding:10px 0;gap:2px;}
-    .rail-logo{width:32px;height:32px;margin-bottom:4px;}
-    .rail-links{gap:0;}
-    .nav-link,.nav-account-btn{padding:4px 0;gap:3px;}
-    .rail-icon{width:36px;height:36px;}
+  @media (max-height:760px) and (min-width:861px){
+    .rail{padding:16px 0 8px;}
+    .rail-logo{margin-bottom:10px;}
+    .odometer{display:none;}
+    .odometer + .nav-account-btn{margin-top:auto;}
+    .rail-group{padding-top:8px;padding-bottom:2px;}
+    .nav-link,.nav-account-btn{min-height:35px;}
+    .car,.stage .paint-btn{width:min(38%,356px);}
+    .stage[data-newyear] .car{width:min(34%,312px);}
+    .page-head{min-height:164px;padding-top:18px;padding-bottom:20px;gap:14px;}
   }
-  @media (max-height:660px) and (min-width:761px){
-    .nav-link,.nav-account-btn{padding:3px 0;}
-    .rail-icon{width:32px;height:32px;}
+  @media (max-height:600px) and (min-width:861px){
+    .rail-group{height:9px;padding:0;overflow:hidden;color:transparent;}
+    .nav-link,.nav-account-btn{min-height:32px;}
   }
-
+  @media (max-width:1360px) and (min-width:861px){.quick{width:210px;}.status-chips{column-gap:14px;}.topbar{column-gap:14px;}}
+  @media (max-width:1180px) and (min-width:861px){:root{--rail-w:196px;}.quick{width:210px;}.topbar-brand{display:none;}}
   /* Phones and narrow windows: the rail becomes a scrolling bar on top. */
-  @media (max-width:760px){
-    .rail{position:sticky;top:0;inset:auto;width:auto;height:auto;flex-direction:row;padding:8px 10px;gap:4px;overflow-x:auto;scrollbar-width:none;border-right:none;border-bottom:1px solid var(--border);}
-    .rail::-webkit-scrollbar{display:none;}
-    .rail-logo{display:none;}
-    .rail-links{flex-direction:row;gap:2px;}
-    .nav-link,.nav-account-btn{width:66px;flex-shrink:0;}
-    .nav-account-btn{margin-top:0;margin-left:auto;}
-    .rail-icon{width:36px;height:36px;}
+  @media (max-width:860px){
+    .rail{position:sticky;top:0;inset:0 auto auto;width:auto;flex-direction:row;padding:0;overflow-x:auto;border-right:none;border-bottom:1px solid var(--night-line);}
+    .rail-logo,.rail-group,.odometer{display:none;}
+    .rail-links{flex-direction:row;}
+    .nav-link::before,.nav-account-btn::before{inset:0 6px;}
+    .nav-link,.nav-account-btn{width:auto;min-height:50px;padding:0 15px;gap:9px;}
+    .nav-account-btn,.odometer + .nav-account-btn{margin:0;}
     .shell{margin-left:0;}
-    .topbar{position:static;flex-wrap:wrap;padding-top:12px;padding-bottom:4px;}
+    .topbar{position:static;flex-wrap:wrap;}
     .topbar-brand{display:none;}
-    .page-head h1{font-size:25px;}
-    .list .field.journal{grid-template-columns:minmax(0,1fr) auto;}
-    .journal-what{grid-column:1 / -1;grid-row:2;}
-    .card{padding:18px 16px;border-radius:16px;}
+    .topbar-user{margin-left:auto;}
+    .quick{order:3;width:100%;margin:0;}
+    .quick-list{width:100%;}
+    .theme-btn{margin-left:auto;}
+    .theme-btn ~ .topbar-user{margin-left:0;}
+    .cities{width:100%;}
+    .page-head{min-height:190px;padding-bottom:22px;}
+    .car{width:460px;right:-215px;opacity:.6;}
+    .stage[data-newyear] .car{width:400px;right:-180px;}
+    .stage .paint-btn{width:230px;right:0;}
+    .card{padding:20px 16px;}
     .field-group:not(.narrow){flex:1 1 100%;min-width:0;}
     .row > button{flex:1 1 auto;}
-    input[type=text],input[type=password],textarea{font-size:16px;}
-    .tabs{width:100%;}
-    .tab-btn{flex:1;}
+    .tabs:not(.journal-limits){width:100%;}
+    .tab-btn,.city-btn{flex:1;padding:0 10px;min-width:0;}
+    .city-picker{width:100%;}
     .field{flex-direction:column;gap:2px;}
+    .field .k{max-width:none;}
     .field .v{text-align:left;}
-    .list .field{flex-direction:row;flex-wrap:wrap;}
-    .list .field .k{flex:1 1 140px;}
-    .list .field .v{flex:1 1 180px;}
+    .split-main .list .field,#accessList .field{flex-direction:row;flex-wrap:wrap;}
+    .split-main .list .field .k,#accessList .field .k{flex:1 1 140px;}
+    .list .field.journal{grid-template-columns:minmax(0,1fr) auto;}
+    .journal-what{grid-column:1 / -1;grid-row:2;}
   }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;}}
   [hidden]{display:none!important;}
 </style>
 </head>
 <body>
 <aside class="rail">
-  <div class="rail-logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M9 2.5h6v6.5h6.5v6H15v6.5H9V15H2.5V9H9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+  <div class="rail-logo">{{BRAND_LOGO}}</div>
   <nav class="rail-links">
-    <button type="button" class="nav-link active" data-section="ticket" data-title="Заявка" title="Заявка"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span><span class="rail-label">Заявка</span></button>
-    <button type="button" class="nav-link" data-section="copy" data-title="Копирование по образцу" title="Копировать"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span><span class="rail-label">Копировать</span></button>
-    <button type="button" class="nav-link" data-section="create" data-title="Новый пользователь" title="Создать"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg></span><span class="rail-label">Создать</span></button>
-    <button type="button" class="nav-link" data-section="delete" data-title="Удаление пользователей" title="Удалить"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/></svg></span><span class="rail-label">Удалить</span></button>
-    <button type="button" class="nav-link" data-section="groups" data-title="Групповой номер" title="Группы"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="rail-label">Группы</span></button>
-    <button type="button" class="nav-link" data-section="password" data-title="Сброс пароля" title="Пароль"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span><span class="rail-label">Пароль</span></button>
-    <button type="button" class="nav-link" data-section="roles" data-title="Роль Webitel" title="Роли"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span><span class="rail-label">Роли</span></button>
-    <button type="button" class="nav-link" data-section="number" data-title="Карточка номера" title="Номер"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="11" r="2.3"/><path d="M5.8 16.4a3.4 3.4 0 0 1 6.4 0"/><path d="M15 10h3"/><path d="M15 14h3"/></svg></span><span class="rail-label">Номер</span></button>
-    <button type="button" class="nav-link" data-section="journal" data-title="Журнал" title="Журнал"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><span class="rail-label">Журнал</span></button>
+    <button type="button" class="nav-link active" data-section="ticket" data-title="Заявка" data-note="Заявки на доступ, которые ждут вас в CRM" title="Заявка"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span><span class="rail-label">Заявка</span></button>
+    <div class="rail-group">Пользователи</div>
+    <button type="button" class="nav-link" data-section="copy" data-title="Копирование по образцу" data-note="Роли, лицензия и группа — как у образца" title="Копировать"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span><span class="rail-label">Копировать</span></button>
+    <button type="button" class="nav-link" data-section="create" data-title="Новый пользователь" data-note="Один человек или сразу список" title="Создать"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg></span><span class="rail-label">Создать</span></button>
+    <button type="button" class="nav-link" data-section="password" data-title="Сброс пароля" data-note="Новый пароль — пользователю и его устройству" title="Пароль"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span><span class="rail-label">Пароль</span></button>
+    <button type="button" class="nav-link" data-section="delete" data-title="Удаление пользователей" data-note="Пользователь и его устройства" title="Удалить"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/></svg></span><span class="rail-label">Удалить</span></button>
+    <div class="rail-group">Настройка</div>
+    <button type="button" class="nav-link" data-section="groups" data-title="Групповой номер" data-note="Один номер — звонят все участники" title="Группы"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="rail-label">Группы</span></button>
+    <button type="button" class="nav-link" data-section="roles" data-title="Роль Webitel" data-note="Роль с правами по шаблону" title="Роли"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span><span class="rail-label">Роли</span></button>
+    <div class="rail-group">Просмотр</div>
+    <button type="button" class="nav-link" data-section="number" data-title="Карточка номера" data-note="Чей номер, где состоит и что с ним делали" title="Номер"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="11" r="2.3"/><path d="M5.8 16.4a3.4 3.4 0 0 1 6.4 0"/><path d="M15 10h3"/><path d="M15 14h3"/></svg></span><span class="rail-label">Номер</span></button>
+    <button type="button" class="nav-link" data-section="journal" data-title="Журнал" data-note="Кто, что и когда менял через консоль" title="Журнал"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><span class="rail-label">Журнал</span></button>
   </nav>
-  <button type="button" class="nav-account-btn" data-section="account" data-title="Вход и настройки" title="Вход и настройки"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><span class="status-dot" id="navLoginDot" title="CRM: не выполнен вход"></span></span><span class="rail-label">Вход</span></button>
+  <button type="button" class="odometer" id="odometer" hidden>Пробег консоли<span class="drums" id="drums" aria-hidden="true"></span></button>
+  <button type="button" class="nav-account-btn" data-section="account" data-title="Вход и настройки" data-note="Учётные записи CRM и Webitel" title="Вход и настройки"><span class="rail-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><span class="status-dot" id="navLoginDot" title="CRM: не выполнен вход"></span></span><span class="rail-label">Вход</span></button>
 </aside>
 <main class="shell">
 <header class="topbar">
@@ -1063,33 +1247,45 @@ _INDEX_HTML = """<!doctype html>
     <button type="button" class="chip" data-chip="almaty"><span class="status-dot"></span>Алматы <b>проверяю...</b></button>
     <button type="button" class="chip" data-chip="astana"><span class="status-dot"></span>Астана <b>проверяю...</b></button>
   </div>
+  <form class="quick" id="quickForm" role="search">
+    <input type="text" id="quickNumber" placeholder="Номер или раздел" aria-label="Номер или раздел" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="quickList">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <kbd aria-hidden="true">Ctrl K</kbd>
+    <div class="quick-list" id="quickList" role="listbox" hidden></div>
+  </form>
+  <button type="button" class="theme-btn" id="btnTheme" title="Тёмная тема" aria-label="Тёмная тема"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.500 14.500A8.500 8.500 0 0 1 9.500 3.500a8.500 8.500 0 1 0 11 11z"/></svg></button>
+
   <span class="topbar-brand" id="topbarBrand">Консоль оператора</span>
   <span class="topbar-user" id="topbarUser" hidden><span id="accessMe"></span><button type="button" class="ghost" id="btnAdLogout">Выйти</button></span>
 </header>
-<div class="page">
-  <div id="outdatedBanner" class="code-banner" hidden>Консоль обновилась. <button type="button" id="btnReload">Обновить страницу</button></div>
-  <div id="adBanner" class="code-banner" hidden>Вход в консоль закончился. <button type="button" id="btnAdLogin">Войти снова</button></div>
-  <div id="crmCodeBanner" class="code-banner" hidden>CRM просит код подтверждения. <button type="button" id="btnGoToCode">Ввести код</button><button type="button" class="banner-close" id="btnCloseCode" title="Скрыть" aria-label="Скрыть"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button></div>
+<div class="stage turn" id="stage" data-city="almaty">
+  {{CITIES}}
+  {{CAR}}
+  <button type="button" class="paint-btn" id="btnPaint"></button>
   <div class="page-head">
     <div>
       <h1 id="pageTitle">Заявка</h1>
-      <div class="page-sub"><span id="pageDate"></span><span class="sub top-sub">Локальный инструмент. Только на этом компьютере. Каждое реальное изменение требует отдельного подтверждения.</span></div>
+      <div class="page-sub" id="pageNote">Заявки на доступ, которые ждут вас в CRM</div>
     </div>
     <div class="city-picker" id="cityPicker">
       <span class="city-picker-label">Город:</span>
       <div class="tabs city-tabs">
-        <button type="button" class="city-btn active" data-city="almaty">Алматы</button>
-        <button type="button" class="city-btn" data-city="astana">Астана</button>
+        <button type="button" class="city-btn active" data-city="almaty"><span>Алматы</span></button>
+        <button type="button" class="city-btn" data-city="astana"><span>Астана</span></button>
       </div>
     </div>
   </div>
-
+</div>
+<div class="page">
+  <div id="outdatedBanner" class="code-banner" hidden>Консоль обновилась. <button type="button" id="btnReload">Обновить страницу</button></div>
+  <div id="adBanner" class="code-banner" hidden>Вход в консоль закончился. <button type="button" id="btnAdLogin">Войти снова</button></div>
+  <div id="crmCodeBanner" class="code-banner" hidden>CRM просит код подтверждения. <button type="button" id="btnGoToCode">Ввести код</button><button type="button" class="banner-close" id="btnCloseCode" title="Скрыть" aria-label="Скрыть"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button></div>
   <section class="app-section" data-section-panel="account" hidden>
   <div class="steps cols-2">
 
   <div class="side-column">
   <div class="card">
-    <div class="card-head"><h2>Настройки — свои учётные данные</h2></div>
+    <div class="card-head"><h2>Настройки</h2></div>
     <div class="card-body">
       <div class="row">
         <div class="field-group">
@@ -1243,9 +1439,9 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Заявка</h2></div>
-    <div class="card-body split">
-      <div class="split-main">
+    <div class="card-body split ticket-split">
+      <div class="split-main" data-plain>
+        <div class="step-head">Ожидают</div>
         <div class="row">
           <button id="btnPendingTickets" class="ghost">Обновить список ожидающих</button>
         </div>
@@ -1259,7 +1455,8 @@ _INDEX_HTML = """<!doctype html>
           <button id="btnReadTicket">Открыть</button>
         </div>
       </div>
-      <div class="split-side">
+      <div class="split-side" data-plain>
+        <div class="step-head">Данные заявки</div>
         <div id="ticketMsg" class="msg info"></div>
         <div id="ticketCard" class="result-card" hidden></div>
         <div class="split-placeholder">Откройте заявку из списка или по ссылке — здесь появятся её данные</div>
@@ -1274,13 +1471,19 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Webitel: копирование ролей/лицензии/группы по образцу</h2></div>
-    <div class="card-body split form-split">
+    <div class="card-body">
+      <div class="tabs" data-mode-of="targetExt">
+        <button type="button" class="tab-btn active">Один</button>
+        <button type="button" class="tab-btn" data-many>Массово</button>
+      </div>
+      <div class="tab-panel split form-split">
       <div class="split-main">
+        <div class="step-head"><b>1</b>Заполните</div>
         <div class="row">
           <div class="field-group">
-            <label class="field-label" for="targetExt">Кому скопировать (через запятую, можно диапазон 15210-15220)</label>
-            <input type="text" id="targetExt" placeholder="напр. 10079, 10085-10090">
+            <label class="field-label" for="targetExt">Кому скопировать</label>
+            <textarea id="targetExt" rows="1" placeholder="напр. 10079, 10085-10090"></textarea>
+            <div class="hint" data-hint-of="targetExt" hidden>По одному в строке или через запятую, можно диапазон <code>15210-15220</code></div>
           </div>
         </div>
         <div class="row">
@@ -1312,6 +1515,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
       </div>
       <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="planMsg" class="msg info"></div>
         <div id="planList" class="list"></div>
         <div class="row" id="confirmRow" hidden>
@@ -1319,6 +1523,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
         <div id="executeMsg" class="msg info"></div>
         <div class="split-placeholder">Здесь появится план. В Webitel ничего не меняется, пока вы его не подтвердите.</div>
+      </div>
       </div>
     </div>
   </div>
@@ -1330,7 +1535,6 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Webitel: создание нового пользователя</h2></div>
     <div class="card-body">
 
       <div class="tabs">
@@ -1340,7 +1544,8 @@ _INDEX_HTML = """<!doctype html>
 
       <div class="tab-panel split form-split" data-panel="single">
         <div class="split-main">
-        <div class="form-step-title">1. Новый пользователь</div>
+        <div class="step-head"><b>1</b>Заполните</div>
+        <div class="form-step-title">Новый пользователь</div>
         <div class="row">
           <div class="field-group">
             <label class="field-label" for="singleNewLogin">Логин (номер)</label>
@@ -1354,7 +1559,7 @@ _INDEX_HTML = """<!doctype html>
           </div>
         </div>
 
-        <div class="form-step-title">2. Образец — чьи роли, лицензию и группу скопировать</div>
+        <div class="form-step-title">Образец — чьи роли, лицензию и группу скопировать</div>
         <div class="row">
           <div class="field-group">
             <label class="field-label" for="singleTemplateExt">Логин образца</label>
@@ -1379,6 +1584,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
         </div>
         <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="createPlanMsgSingle" class="msg info"></div>
         <div id="createPlanCardSingle" class="result-card" hidden></div>
         <div class="row" id="createConfirmRowSingle" hidden>
@@ -1391,6 +1597,7 @@ _INDEX_HTML = """<!doctype html>
 
       <div class="tab-panel split form-split" data-panel="bulk" hidden>
         <div class="split-main">
+        <div class="step-head"><b>1</b>Заполните</div>
         <div class="row">
           <div class="field-group">
             <label class="field-label" for="createTemplateExt">Логин пользователя-образца (общий для всех ниже)</label>
@@ -1413,6 +1620,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
         </div>
         <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="createPlanMsg" class="msg info"></div>
         <div id="createPlanList" class="list"></div>
         <div class="row" id="createConfirmRow" hidden>
@@ -1433,13 +1641,19 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Webitel: удаление пользователей</h2></div>
-    <div class="card-body split form-split">
+    <div class="card-body">
+      <div class="tabs" data-mode-of="deleteExt">
+        <button type="button" class="tab-btn active">Один</button>
+        <button type="button" class="tab-btn" data-many>Массово</button>
+      </div>
+      <div class="tab-panel split form-split">
       <div class="split-main">
+        <div class="step-head"><b>1</b>Заполните</div>
         <div class="row">
           <div class="field-group">
-            <label class="field-label" for="deleteExt">Логин/добавочный (через запятую, можно диапазон 15210-15220)</label>
-            <input type="text" id="deleteExt" placeholder="напр. 10087, 10097">
+            <label class="field-label" for="deleteExt">Логин/добавочный</label>
+            <textarea id="deleteExt" rows="1" placeholder="напр. 10087, 10097"></textarea>
+            <div class="hint" data-hint-of="deleteExt" hidden>По одному в строке или через запятую, можно диапазон <code>15210-15220</code></div>
           </div>
         </div>
         <div class="row">
@@ -1447,6 +1661,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
       </div>
       <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="deletePlanMsg" class="msg info"></div>
         <div id="deletePlanList" class="list"></div>
         <div class="row" id="deleteCountRow" hidden>
@@ -1461,6 +1676,7 @@ _INDEX_HTML = """<!doctype html>
         <div id="deleteExecuteMsg" class="msg info"></div>
         <div class="split-placeholder">Здесь появится список на удаление. Никто не удаляется, пока вы не подтвердите.</div>
       </div>
+      </div>
     </div>
   </div>
 
@@ -1471,16 +1687,16 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Webitel: групповой номер</h2></div>
     <div class="card-body">
 
       <div class="tabs">
         <button type="button" class="tab-btn active" data-tab="group-single">Одна группа</button>
-        <button type="button" class="tab-btn" data-tab="group-bulk">Несколько</button>
+        <button type="button" class="tab-btn" data-tab="group-bulk">Массово</button>
       </div>
 
       <div class="tab-panel split form-split" data-panel="group-single">
         <div class="split-main">
+        <div class="step-head"><b>1</b>Заполните</div>
         <div class="row">
           <div class="field-group">
             <label class="field-label" for="groupNumber">Групповой номер (на него звонят)</label>
@@ -1511,6 +1727,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
         </div>
         <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="groupPlanMsgSingle" class="msg info"></div>
         <div id="groupPlanListSingle" class="list"></div>
         <div class="row" id="groupConfirmRowSingle" hidden>
@@ -1523,6 +1740,7 @@ _INDEX_HTML = """<!doctype html>
 
       <div class="tab-panel split form-split" data-panel="group-bulk" hidden>
         <div class="split-main">
+        <div class="step-head"><b>1</b>Заполните</div>
         <div class="row">
           <div class="field-group">
             <label class="field-label" for="groupBulkList">Группы (по одной на строку)</label>
@@ -1535,6 +1753,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
         </div>
         <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="groupPlanMsgBulk" class="msg info"></div>
         <div id="groupPlanListBulk" class="list"></div>
         <div class="row" id="groupConfirmRowBulk" hidden>
@@ -1555,13 +1774,19 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Webitel: сброс пароля (пользователь и его устройство)</h2></div>
-    <div class="card-body split form-split">
+    <div class="card-body">
+      <div class="tabs" data-mode-of="passwordExt">
+        <button type="button" class="tab-btn active">Один</button>
+        <button type="button" class="tab-btn" data-many>Массово</button>
+      </div>
+      <div class="tab-panel split form-split">
       <div class="split-main">
+        <div class="step-head"><b>1</b>Заполните</div>
         <div class="row">
           <div class="field-group">
-            <label class="field-label" for="passwordExt">Логин/добавочный (можно несколько через запятую)</label>
-            <input type="text" id="passwordExt" placeholder="напр. 10087, 10097">
+            <label class="field-label" for="passwordExt">Логин/добавочный</label>
+            <textarea id="passwordExt" rows="1" placeholder="напр. 10087, 10097"></textarea>
+            <div class="hint" data-hint-of="passwordExt" hidden>По одному в строке или через запятую.</div>
             <div class="hint">Новый пароль будет один и тот же у пользователя и его устройства.</div>
           </div>
         </div>
@@ -1570,6 +1795,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
       </div>
       <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="passwordPlanMsg" class="msg info"></div>
         <div id="passwordPlanList" class="list"></div>
         <div class="row" id="passwordConfirmRow" hidden>
@@ -1577,6 +1803,7 @@ _INDEX_HTML = """<!doctype html>
         </div>
         <div id="passwordExecuteMsg" class="msg info"></div>
         <div class="split-placeholder">Здесь появится список. Пароли не меняются, пока вы не подтвердите.</div>
+      </div>
       </div>
     </div>
   </div>
@@ -1588,13 +1815,19 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Webitel: роль</h2></div>
-    <div class="card-body split form-split">
+    <div class="card-body">
+      <div class="tabs" data-mode-of="roleName">
+        <button type="button" class="tab-btn active">Одна роль</button>
+        <button type="button" class="tab-btn" data-many>Массово</button>
+      </div>
+      <div class="tab-panel split form-split">
       <div class="split-main">
+        <div class="step-head"><b>1</b>Заполните</div>
         <div class="row">
           <div class="field-group">
             <label class="field-label" for="roleName">Название</label>
-            <input type="text" id="roleName" placeholder="напр. user-KRG-CAK-30500">
+            <textarea id="roleName" rows="1" placeholder="напр. user-KRG-CAK-30500"></textarea>
+            <div class="hint" data-hint-of="roleName" hidden>По одному названию в строке.</div>
           </div>
         </div>
         <div class="row">
@@ -1602,13 +1835,16 @@ _INDEX_HTML = """<!doctype html>
         </div>
       </div>
       <div class="split-side">
+        <div class="step-head"><b>2</b>Проверьте и подтвердите</div>
         <div id="rolePlanMsg" class="msg info"></div>
+        <div id="rolePlanList" class="list"></div>
         <div id="rolePlanCard" class="result-card" hidden></div>
         <div class="row" id="roleConfirmRow" hidden>
           <button id="btnRoleExecute" class="danger">Подтвердить и создать</button>
         </div>
         <div id="roleExecuteMsg" class="msg info"></div>
         <div class="split-placeholder">Здесь появится план. Роль не создаётся, пока вы не подтвердите.</div>
+      </div>
       </div>
     </div>
   </div>
@@ -1620,7 +1856,6 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Webitel: карточка номера</h2></div>
     <div class="card-body">
       <div class="row">
         <div class="field-group">
@@ -1630,7 +1865,24 @@ _INDEX_HTML = """<!doctype html>
       </div>
       <div id="cardMsg" class="msg info"></div>
       <div class="split" id="cardResult" hidden>
-        <div id="cardInfo" class="result-card"></div>
+        <div class="card-main">
+          <div id="cardInfo" class="result-card"></div>
+          <div class="row card-actions" id="cardActions" hidden>
+            <button type="button" class="ghost" id="btnCardPassword">Сбросить пароль</button>
+            <button type="button" class="ghost" data-go="template" data-from="card">Взять образцом</button>
+            <button type="button" class="ghost" data-go="copy" data-from="card">Скопировать на него</button>
+            <button type="button" class="ghost" data-go="delete" data-from="card">Удалить</button>
+          </div>
+          <div id="cardPlanMsg" class="msg info"></div>
+          <div id="cardPlan" hidden>
+            <div id="cardPlanList" class="list"></div>
+            <div class="row card-actions">
+              <button type="button" class="danger" id="btnCardExecute">Подтвердить и сбросить</button>
+              <button type="button" class="ghost" id="btnCardCancel">Отмена</button>
+            </div>
+          </div>
+          <div id="cardPasswordMsg" class="msg info"></div>
+        </div>
         <div>
           <div class="form-step-title">Через консоль</div>
           <div id="cardHistory" class="list"></div>
@@ -1646,7 +1898,6 @@ _INDEX_HTML = """<!doctype html>
   <div class="steps">
 
   <div class="card">
-    <div class="card-head"><h2>Что сделано в Webitel через консоль</h2></div>
     <div class="card-body">
       <div class="row">
         <div class="field-group">
@@ -1673,13 +1924,61 @@ _INDEX_HTML = """<!doctype html>
   </div>
   </section>
 
+  <p class="page-note"><span id="pageDate"></span>Локальный инструмент. Только на этом компьютере. Каждое реальное изменение требует отдельного подтверждения.</p>
 </div>
 </main>
 
 <script>
 const PAGE_VERSION = '{{PAGE_VERSION}}';
 
+// The car's tail light runs while an answer is awaited (not for the
+// status checks the page makes by itself), and its hazard lights blink
+// once a change went through. A list of numbers counts as one wait.
+let waiting = 0;
+let waitTimer = 0;
+let planning = 0;  // plans being built right now
+let changed = false;
+let failed = false;  // something of it did not go through
+function setWaiting(change) {
+  const stage = document.getElementById('stage');
+  waiting += change;
+  clearTimeout(waitTimer);
+  if (waiting > 0) {
+    stage.classList.remove('done');
+    stage.classList.add('busy');
+    return;
+  }
+  waitTimer = setTimeout(() => {
+    stage.classList.remove('busy');
+    stage.classList.toggle('done', changed);
+    if (changed) readMileage();
+    if (changed && !failed && isNewYear()) salute();
+    changed = failed = false;
+  }, 220);
+}
+
 async function api(path, body) {
+  const quiet = /status$|credentials$|access$/.test(path);
+  const plan = /plan$/.test(path);
+  if (plan) planning++;
+  if (!quiet) setWaiting(1);
+  try {
+    const data = await request(path, body);
+    if (/execute$/.test(path)) {
+      changed = true;
+      if (Object.keys(data).some(key => /_error$/.test(key) && data[key])) failed = true;
+    }
+    return data;
+  } catch (e) {
+    if (/execute$/.test(path)) failed = true;
+    throw e;
+  } finally {
+    if (plan) planning--;
+    if (!quiet) setWaiting(-1);
+  }
+}
+
+async function request(path, body) {
   const res = await fetch(path, {
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'X-Console-Version': PAGE_VERSION},
@@ -1700,6 +1999,14 @@ async function api(path, body) {
 document.getElementById('btnReload').addEventListener('click', () => location.reload());
 document.getElementById('btnAdLogin').addEventListener('click', () => location.reload());
 
+// Lights the stage up again: the class has to go and come back to replay.
+function lightStage() {
+  const stage = document.getElementById('stage');
+  stage.classList.remove('turn');
+  void stage.offsetWidth;
+  stage.classList.add('turn');
+}
+
 const navButtons = document.querySelectorAll('.nav-link, .nav-account-btn');
 const CITY_PICKER_SECTIONS = ['copy', 'create', 'delete', 'groups', 'password', 'roles', 'number'];
 
@@ -1713,6 +2020,10 @@ navButtons.forEach(btn => {
     });
     document.getElementById('cityPicker').hidden = !CITY_PICKER_SECTIONS.includes(target);
     document.getElementById('pageTitle').textContent = btn.dataset.title;
+    document.getElementById('pageNote').textContent = btn.dataset.note;
+    lightStage();
+    // The address remembers the section: F5 stays in it, «Назад» returns.
+    if (location.hash.slice(1) !== target) history.pushState(null, '', '#' + target);
     if (target === 'journal') loadJournal(0);
   });
 });
@@ -1728,6 +2039,8 @@ function setChip(name, text, tone) {
   const chip = document.querySelector(`.chip[data-chip="${name}"]`);
   chip.querySelector('b').textContent = text;
   chip.querySelector('.status-dot').className = 'status-dot ' + (tone || '');
+  // The journal opens up with a Webitel login.
+  if (name !== 'crm' && tone === 'good' && mileage === null) readMileage();
 }
 document.querySelectorAll('.chip').forEach(chip => {
   chip.addEventListener('click', () => document.querySelector('.nav-account-btn').click());
@@ -1739,18 +2052,20 @@ let selectedCity = 'almaty';
 // Astana operator isn't shown Almaty's 100xx extensions as the pattern.
 const CITY_PLACEHOLDERS = {
   almaty: {
-    templateExt: 'напр. 10078', targetExt: 'напр. 10079, 10085-10090',
+    templateExt: 'напр. 10078', targetExt: ['напр. 10079', '10079\\n10085-10090'],
     singleNewLogin: 'напр. 10087', singleTemplateExt: 'напр. 10078',
     createTemplateExt: 'напр. 10078', createBulkList: '10087,Иван Иванов\\n10097,Мария Петрова',
-    deleteExt: 'напр. 10087, 10090-10095', passwordExt: 'напр. 10087, 10097', cardNumber: 'напр. 10087',
+    deleteExt: ['напр. 10087', '10087\\n10090-10095'], passwordExt: ['напр. 10087', '10087\\n10097'], cardNumber: 'напр. 10087',
+    roleName: ['напр. user-KRG-CAK-30500', 'user-KRG-CAK-30500\\nuser-KRG-CAK-30501'],
     groupNumber: 'напр. 30151', groupName: 'напр. ALM-OP-30151', groupMembers: 'напр. 30152, 30153',
     groupBulkList: '30151, ALM-OP-30151: 30152, 30153\\n30161, ALM-OP-30161: 30162, 30163',
   },
   astana: {
-    templateExt: 'напр. 28070', targetExt: 'напр. 28071, 28075-28080',
+    templateExt: 'напр. 28070', targetExt: ['напр. 28071', '28071\\n28075-28080'],
     singleNewLogin: 'напр. 28071', singleTemplateExt: 'напр. 28070',
     createTemplateExt: 'напр. 28070', createBulkList: '28071,Иван Иванов\\n28075,Мария Петрова',
-    deleteExt: 'напр. 28071, 28075-28080', passwordExt: 'напр. 28071, 28075', cardNumber: 'напр. 28071',
+    deleteExt: ['напр. 28071', '28071\\n28075-28080'], passwordExt: ['напр. 28071', '28071\\n28075'], cardNumber: 'напр. 28071',
+    roleName: ['напр. user-KRG-CAK-30500', 'user-KRG-CAK-30500\\nuser-KRG-CAK-30501'],
     groupNumber: 'напр. 21701', groupName: 'напр. BMW Astana - 21701', groupMembers: 'напр. 21703, 21704',
     groupBulkList: '21701, BMW Astana - 21701: 21703, 21704 > 21700\\n28020, AST-AMP - 28020: 21322, 21323',
   },
@@ -1759,7 +2074,7 @@ const CITY_PLACEHOLDERS = {
 function applyCityFields(city) {
   for (const [id, text] of Object.entries(CITY_PLACEHOLDERS[city] || {})) {
     const el = document.getElementById(id);
-    if (el) el.placeholder = text;
+    if (el) el.placeholder = Array.isArray(text) ? text[el.dataset.many ? 1 : 0] : text;
   }
   // Parts only one city's template has (Astana's «если никто не ответил»).
   document.querySelectorAll('[data-city-only]').forEach(el => {
@@ -1772,10 +2087,16 @@ document.querySelectorAll('.city-btn').forEach(btn => {
     document.querySelectorAll('.city-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     selectedCity = btn.dataset.city;
+    document.getElementById('stage').dataset.city = selectedCity;
     applyCityFields(selectedCity);
   });
 });
 applyCityFields(selectedCity);
+
+function openSection(section, city) {
+  document.querySelector(`.city-btn[data-city="${city}"]`).click();
+  document.querySelector(`.nav-link[data-section="${section}"]`).click();
+}
 
 document.getElementById('btnSettingsSave').addEventListener('click', async () => {
   const msgEl = document.getElementById('settingsMsg');
@@ -2272,6 +2593,11 @@ function permissionsText(perms, emptyText) {
   return perms.map(p => `${esc(p.name)} — ${grantsLabel(p.granted)}${p.current ? ' (было ' + grantsLabel(p.current) + ')' : ''}`).join(', ');
 }
 
+// A plan's facts, a labelled line each. The values are HTML: escape them.
+function facts(pairs) {
+  return '<span class="facts">' + pairs.map(([label, html]) => '<span>' + esc(label) + '</span><span>' + html + '</span>').join('') + '</span>';
+}
+
 // What became of copying permissions, for a result line ('' if not asked).
 function permissionsResultNote(result) {
   if (result.permissions_error) return ` · права НЕ скопированы: ${esc(result.permissions_error)}`;
@@ -2378,6 +2704,10 @@ document.getElementById('btnReadTicket').addEventListener('click', async () => {
   try {
     const data = await api('/api/crm/ticket', {url});
     msgEl.textContent = '';
+    ticketLogins = data.webitel_logins.join(', ');
+    // What is mostly done next: only fills the form in, changes nothing.
+    const nextSteps = '<div class="next field"><div class="row">' + ['create', 'copy', 'password', 'delete'].map(go =>
+      `<button type="button" class="ghost" data-go="${esc(go)}" data-from="ticket">${esc(GO_ACTIONS[go].title)}</button>`).join('') + '</div></div>';
     cardEl.innerHTML = `
       <div class="field"><span class="k">Статус</span><span class="v">${esc(data.status)}</span></div>
       <div class="field"><span class="k">ФИО сотрудника</span><span class="v">${esc(data.employee_full_name)}</span></div>
@@ -2385,6 +2715,7 @@ document.getElementById('btnReadTicket').addEventListener('click', async () => {
       <div class="field"><span class="k">Информационная система</span><span class="v">${esc(data.information_system)}</span></div>
       <div class="field"><span class="k">Комментарии</span><span class="v">${esc(data.comment || '—')}</span></div>
       <div class="field"><span class="k">Логин(ы) Webitel из комментариев</span><span class="v">${esc(data.webitel_logins.join(', ') || 'не найдены — укажите вручную')}</span></div>
+      ${data.webitel_logins.length ? nextSteps : ''}
       ${renderApprovals(data)}
     `;
     cardEl.hidden = false;
@@ -2399,7 +2730,7 @@ document.getElementById('btnReadTicket').addEventListener('click', async () => {
     // Only the comment's numeric Webitel logins — never "Учётная запись",
     // which is the employee's AD login and not a Webitel user.
     const logins = data.webitel_logins.join(', ');
-    document.getElementById('targetExt').value = logins;
+    fillField('targetExt', logins);
     document.getElementById('singleNewLogin').value = data.webitel_logins.length === 1 ? logins : '';
     document.getElementById('singleNewName').value = data.webitel_logins.length === 1 ? (data.employee_full_name || '') : '';
   } catch (e) {
@@ -2494,10 +2825,12 @@ document.getElementById('btnPlan').addEventListener('click', async () => {
     if (r.ok) {
       const roleNames = r.plan.roles.map(x => x.name).join(', ') || '—';
       const licenseNames = r.plan.license.map(x => x.prod || x.id).join(', ') || '—';
-      const passwordNote = r.plan.reset_password ? ' · пароль: будет сброшен (общий)' : ' · пароль: не меняется';
-      const permissionsNote = ' · права: ' + (r.plan.copy_permissions ? permissionsText(r.plan.permissions, 'уже как у образца') : 'не копируются');
+      const permissionsNote = (r.plan.copy_permissions ? permissionsText(r.plan.permissions, 'уже как у образца') : 'не копируются');
       return `<div class="field list-ok"><span class="k">${esc(r.plan.target_name)} (${esc(r.plan.target_extension)})</span>` +
-        `<span class="v status">✓ роли: ${esc(roleNames)} · лицензии: ${esc(licenseNames)} · группа: ${esc(r.plan.group || '—')}${passwordNote}${permissionsNote}</span></div>`;
+        '<span class="v">' + facts([
+          ['Роли', esc(roleNames)], ['Лицензии', esc(licenseNames)], ['Группа', esc(r.plan.group || '—')],
+          ['Пароль', r.plan.reset_password ? 'будет сброшен (общий)' : 'не меняется'], ['Права', permissionsNote],
+        ]) + '</span></div>';
     }
     return `<div class="field list-error"><span class="k">${esc(r.target)}</span><span class="v">${esc(r.error)}</span></div>`;
   }).join('') + missingRow;
@@ -2672,13 +3005,34 @@ document.getElementById('btnDeleteExecute').addEventListener('click', async () =
   askToDelete('Повторить', failed.length);
 });
 
+function passwordPlanRow(plan) {
+  const devices = plan.devices.map(d => esc(d.name || d.id)).join(', ');
+  const presence = plan.presence || [];
+  const statusLine = presence.length
+    ? `<span class="presence active">Сейчас в сети — ${presence.map(esc).join(', ')}. Телефон отключится, пока на нём не введут новый пароль.</span>`
+    : `<span class="presence idle">Статус: не в сети</span>`;
+  return `<div class="field ${presence.length ? 'list-warn' : 'list-ok'}"><span class="k">${esc(passwordPlanLabel(plan))}</span>` +
+    `<span class="v status">✓ ${devices ? 'устройство: ' + devices : 'устройств нет — сменится только пароль пользователя'}${statusLine}</span></div>`;
+}
+
+function passwordPlanLabel(plan) {
+  return `${plan.name} (${plan.username || plan.extension})`;
+}
+
+function passwordResultRow(plan, result) {
+  return `<div class="field ${result.devices_error ? 'list-warn' : 'list-ok'}"><span class="k">${esc(passwordPlanLabel(plan))}</span>` +
+    `<span class="v status">✓ ${newPasswordNote(result)}</span></div>`;
+}
+
 let currentPasswordPlans = [];  // [{ok: true, plan} | {ok: false, extension, error}]
+let passwordPlanRequest = 0;
 
 document.getElementById('btnPasswordPlan').addEventListener('click', async () => {
   const extensions = splitNumbers(document.getElementById('passwordExt').value);
   const msgEl = document.getElementById('passwordPlanMsg');
   const listEl = document.getElementById('passwordPlanList');
   const confirmRow = document.getElementById('passwordConfirmRow');
+  const request = ++passwordPlanRequest;
   listEl.innerHTML = '';
   confirmRow.hidden = true;
   document.getElementById('passwordExecuteMsg').textContent = '';
@@ -2694,14 +3048,17 @@ document.getElementById('btnPasswordPlan').addEventListener('click', async () =>
   msgEl.textContent = `Ищу ${extensions.length} — только чтение...`;
 
   const city = selectedCity;
+  const plans = [];
   for (const extension of extensions) {
     try {
       const plan = await api('/api/webitel/password_plan', {extension, city});
-      currentPasswordPlans.push({ok: true, plan});
+      plans.push({ok: true, plan});
     } catch (e) {
-      currentPasswordPlans.push({ok: false, extension, error: e.message});
+      plans.push({ok: false, extension, error: e.message});
     }
+    if (request !== passwordPlanRequest) return;  // the numbers were changed meanwhile
   }
+  currentPasswordPlans = plans;
 
   const okCount = currentPasswordPlans.filter(r => r.ok).length;
   msgEl.textContent = `Найдено: ${okCount} из ${extensions.length}. Ошибки ниже, если есть.`;
@@ -2709,13 +3066,7 @@ document.getElementById('btnPasswordPlan').addEventListener('click', async () =>
     if (!r.ok) {
       return `<div class="field list-error"><span class="k">${esc(r.extension)}</span><span class="v">${esc(r.error)}</span></div>`;
     }
-    const devices = r.plan.devices.map(d => esc(d.name || d.id)).join(', ');
-    const presence = r.plan.presence || [];
-    const statusLine = presence.length
-      ? `<span class="presence active">Сейчас в сети — ${presence.map(esc).join(', ')}. Телефон отключится, пока на нём не введут новый пароль.</span>`
-      : `<span class="presence idle">Статус: не в сети</span>`;
-    return `<div class="field ${presence.length ? 'list-warn' : 'list-ok'}"><span class="k">${esc(r.plan.name)} (${esc(r.plan.username || r.plan.extension)})</span>` +
-      `<span class="v status">✓ ${devices ? 'устройство: ' + devices : 'устройств нет — сменится только пароль пользователя'}${statusLine}</span></div>`;
+    return passwordPlanRow(r.plan);
   }).join('');
 
   document.getElementById('btnPasswordExecute').textContent = `Подтвердить и сбросить (${okCount})`;
@@ -2727,7 +3078,7 @@ document.getElementById('btnPasswordExecute').addEventListener('click', async ()
   if (toReset.length === 0) return;
   const msgEl = document.getElementById('passwordExecuteMsg');
   const btn = document.getElementById('btnPasswordExecute');
-  const label = r => `${r.plan.name} (${r.plan.username || r.plan.extension})`;
+  const label = r => passwordPlanLabel(r.plan);
   if (!confirm(`Сбросить пароль ${toReset.length}:\\n${toReset.map(label).join('\\n')}\\n\\nНовый пароль будет у пользователя и его устройства.`)) return;
   btn.disabled = true;
   msgEl.className = 'msg info';
@@ -2738,8 +3089,7 @@ document.getElementById('btnPasswordExecute').addEventListener('click', async ()
     try {
       const result = await api('/api/webitel/password_execute', {plan: r.plan});
       passwords.push({number: r.plan.extension, password: result.new_password});
-      results.push(`<div class="field ${result.devices_error ? 'list-warn' : 'list-ok'}"><span class="k">${esc(label(r))}</span>` +
-        `<span class="v status">✓ ${newPasswordNote(result)}</span></div>`);
+      results.push(passwordResultRow(r.plan, result));
     } catch (e) {
       results.push(`<div class="field list-error"><span class="k">${esc(label(r))}</span><span class="v">${esc(e.message)}</span></div>`);
     }
@@ -2756,13 +3106,21 @@ let journalShown = 0;
 let journalLimit = 25;
 let journalRequest = 0;
 
-function journalRow(e) {
+// The number an entry is about, opening its card. ``own`` is the number whose
+// card the entry is shown in: that one is on the screen already.
+function numberLink(e, own) {
+  const city = e.city ? Object.keys(WEBITEL_CITY_NAMES).find(c => WEBITEL_CITY_NAMES[c] === e.city) : 'almaty';
+  if (!city || e.number === own || !/^[0-9]{1,15}$/.test(e.number)) return esc(e.number);
+  return `<a href="#" class="number-link" data-number="${esc(e.number)}" data-city="${esc(city)}" title="Открыть карточку">${esc(e.number)}</a>`;
+}
+
+function journalRow(e, own) {
   const when = new Date(e.time).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'});
   const tone = e.ok ? (e.problem ? ' list-warn' : '') : ' list-error';
-  const what = [e.number, e.name].filter(Boolean).join(' — ');
+  const what = [numberLink(e, own), esc(e.name)].filter(Boolean).join(' — ');
   const note = [e.city, e.details, e.problem].filter(Boolean).join(' · ');
   return `<div class="field journal${tone}"><span class="journal-when">${esc(when)}</span>` +
-    `<span class="journal-what"><b>${esc(e.kind)}</b> ${esc(what)}<span class="journal-note">${esc(note)}</span></span>` +
+    `<span class="journal-what"><b>${esc(e.kind)}</b> ${what}<span class="journal-note">${esc(note)}</span></span>` +
     `<span class="journal-who">${esc(e.who)}</span></div>`;
 }
 
@@ -2774,11 +3132,13 @@ async function loadJournal(offset) {
   msgEl.className = 'msg info';
   msgEl.textContent = 'Читаю журнал...';
   try {
-    const data = await api('/api/journal', {query: document.getElementById('journalQuery').value, offset, limit: journalLimit});
+    const query = document.getElementById('journalQuery').value.trim();
+    const data = await api('/api/journal', {query, offset, limit: journalLimit});
     if (request !== journalRequest) return;  // a newer search is already on its way
     if (offset === 0) listEl.innerHTML = '';
-    listEl.insertAdjacentHTML('beforeend', data.entries.map(journalRow).join(''));
+    listEl.insertAdjacentHTML('beforeend', data.entries.map(e => journalRow(e, '')).join(''));
     journalShown = offset + data.entries.length;
+    if (!query) showMileage(data.total);
     msgEl.textContent = data.total ? `Показано ${journalShown} из ${data.total}` : 'Ничего не найдено';
     moreRow.hidden = journalShown >= data.total;
   } catch (e) {
@@ -2803,8 +3163,13 @@ document.getElementById('journalQuery').addEventListener('keydown', event => {
   if (event.key === 'Enter') loadJournal(0);
 });
 
-// «Номер»: whose it is, its groups and what the console did with it. Only reads.
+// «Номер»: whose it is, its groups and what the console did with it, and
+// resetting its password (the same plan and confirmation as in «Пароль»).
 let cardRequest = 0;
+let shownCard = null;  // {extension, city, user, title} of the card on the screen
+let cardPlan = null;
+let cardPlanRequest = 0;
+let cardResetting = false;
 
 function cardField(label, lines) {
   return `<div class="field"><span class="k">${esc(label)}</span><span class="v">${lines.filter(Boolean).map(esc).join('<br>') || '—'}</span></div>`;
@@ -2837,22 +3202,39 @@ function cardFields(card) {
   ].join('');
 }
 
+function renderCard(card, city) {
+  const msgEl = document.getElementById('cardMsg');
+  const infoEl = document.getElementById('cardInfo');
+  const title = `${card.city_name}, ${card.extension}` + (card.user ? '' : card.routes.length ? ' — групповой номер' : ' — такого пользователя нет');
+  shownCard = {extension: card.extension, city, user: Boolean(card.user), title};
+  infoEl.innerHTML = cardFields(card);
+  infoEl.hidden = !infoEl.innerHTML;
+  document.getElementById('cardHistory').innerHTML = card.history.map(e => journalRow(e, card.extension)).join('') || '<div class="msg info">С этим номером ничего не делали.</div>';
+  msgEl.className = 'msg info';
+  msgEl.textContent = title;
+}
+
 async function showCard() {
   const msgEl = document.getElementById('cardMsg');
   const resultEl = document.getElementById('cardResult');
-  const infoEl = document.getElementById('cardInfo');
-  const historyEl = document.getElementById('cardHistory');
-  const request = ++cardRequest;
-  resultEl.hidden = true;
   msgEl.className = 'msg info';
+  if (cardResetting) {  // its new password is yet to be shown
+    msgEl.textContent = 'Идёт сброс пароля, подождите...';
+    return;
+  }
+  const request = ++cardRequest;
+  const city = selectedCity;
+  dropCardPlan();
+  resultEl.hidden = true;
   msgEl.textContent = 'Поиск...';
   try {
-    const card = await api('/api/webitel/card', {extension: document.getElementById('cardNumber').value, city: selectedCity});
+    const card = await api('/api/webitel/card', {extension: document.getElementById('cardNumber').value, city});
     if (request !== cardRequest) return;  // a newer search is already on its way
-    infoEl.innerHTML = cardFields(card);
-    infoEl.hidden = !infoEl.innerHTML;
-    historyEl.innerHTML = card.history.map(journalRow).join('') || '<div class="msg info">С этим номером ничего не делали.</div>';
-    msgEl.textContent = `${card.city_name}, ${card.extension}` + (card.user ? '' : card.routes.length ? ' — групповой номер' : ' — такого пользователя нет');
+    // A new password stays for as long as its own card does.
+    const same = shownCard && shownCard.extension === card.extension && shownCard.city === city;
+    if (!same) document.getElementById('cardPasswordMsg').innerHTML = '';
+    renderCard(card, city);
+    dropCardPlan();
     resultEl.hidden = false;
   } catch (e) {
     if (request !== cardRequest) return;
@@ -2864,6 +3246,362 @@ async function showCard() {
 document.getElementById('btnCard').addEventListener('click', showCard);
 document.getElementById('cardNumber').addEventListener('keydown', event => {
   if (event.key === 'Enter') showCard();
+});
+
+function showCardPlanMsg(text, tone) {
+  const msgEl = document.getElementById('cardPlanMsg');
+  msgEl.className = 'msg ' + (tone || 'info');
+  msgEl.textContent = text;
+}
+
+function dropCardPlan() {
+  cardPlanRequest++;  // a plan still being built is dropped as well
+  cardPlan = null;
+  showCardPlanMsg('');
+  document.getElementById('cardPlan').hidden = true;
+  document.getElementById('cardActions').hidden = !(shownCard && shownCard.user);
+}
+
+document.getElementById('btnCardCancel').addEventListener('click', dropCardPlan);
+
+document.getElementById('btnCardPassword').addEventListener('click', async () => {
+  const {extension, city} = shownCard;
+  dropCardPlan();
+  const request = cardPlanRequest;
+  document.getElementById('cardActions').hidden = true;
+  showCardPlanMsg('Поиск...');
+  try {
+    const plan = await api('/api/webitel/password_plan', {extension, city});
+    if (request !== cardPlanRequest) return;  // another card is on its way
+    cardPlan = plan;
+    showCardPlanMsg('');
+    document.getElementById('cardPlanList').innerHTML = passwordPlanRow(plan);
+    document.getElementById('cardPlan').hidden = false;
+    document.getElementById('cardPlan').scrollIntoView({block: 'nearest'});
+  } catch (e) {
+    if (request !== cardPlanRequest) return;
+    dropCardPlan();
+    showCardPlanMsg(e.message, 'error');
+  }
+});
+
+document.getElementById('btnCardExecute').addEventListener('click', async () => {
+  const plan = cardPlan;
+  if (!plan) return;
+  const city = WEBITEL_CITY_NAMES[plan.city] || plan.city;
+  if (!confirm(`Сбросить пароль (${city}):\\n${passwordPlanLabel(plan)}\\n\\nНовый пароль будет у пользователя и его устройства.`)) return;
+  const btn = document.getElementById('btnCard');
+  const passwordEl = document.getElementById('cardPasswordMsg');
+  dropCardPlan();  // confirming it again would reset the password once more
+  cardResetting = true;
+  btn.disabled = true;
+  document.getElementById('cardActions').hidden = true;
+  showCardPlanMsg('Сбрасываю...');
+  let error = '';
+  try {
+    const result = await api('/api/webitel/password_execute', {plan});
+    passwordEl.innerHTML = '<div class="list">' + passwordResultRow(plan, result) + '</div>';
+  } catch (e) {
+    error = `${passwordPlanLabel(plan)}: ${e.message}`;
+  }
+  cardResetting = false;
+  btn.disabled = false;
+  document.getElementById('cardMsg').textContent = shownCard.title;
+  dropCardPlan();
+  showCardPlanMsg(error, 'error');
+  passwordEl.scrollIntoView({block: 'nearest'});
+  // What was just done, in the card's own «Через консоль» and «Изменён».
+  const {extension, city: cardCity} = shownCard;
+  const request = cardRequest;
+  try {
+    const card = await api('/api/webitel/card', {extension, city: cardCity});
+    if (request === cardRequest) renderCard(card, cardCity);
+  } catch (e) {
+    // The card stays as it was; the password above is what matters.
+  }
+});
+
+document.addEventListener('click', event => {
+  const link = event.target.closest('.number-link');
+  if (!link) return;
+  event.preventDefault();
+  openSection('number', link.dataset.city);
+  document.getElementById('cardNumber').value = link.dataset.number;
+  showCard();
+});
+
+// Going on with a number (or several) in another section: opens it with the
+// field filled in. The operator still builds the plan and confirms it there.
+let ticketLogins = '';
+const GO_ACTIONS = {
+  card: {title: 'Открыть карточку', section: 'number', field: 'cardNumber'},
+  password: {title: 'Сбросить пароль', section: 'password', field: 'passwordExt'},
+  copy: {title: 'Скопировать роли на него', section: 'copy', field: 'targetExt'},
+  template: {title: 'Взять образцом', section: 'copy', field: 'templateExt'},
+  create: {title: 'Создать', section: 'create', field: 'singleNewLogin'},
+  delete: {title: 'Удалить', section: 'delete', field: 'deleteExt'},
+};
+
+function goWith(action, numbers, city) {
+  const {section, field} = GO_ACTIONS[action];
+  openSection(section, city);
+  if (action === 'create') document.querySelector(`.tab-btn[data-tab="${/[,\\s;-]/.test(numbers) ? 'bulk' : 'single'}"]`).click();
+  const many = action === 'create' && /[,\\s;-]/.test(numbers);
+  const input = many ? 'createBulkList' : field;
+  fillField(input, many ? expandNumbers(numbers).numbers.map(n => n + ',').join('\\n') : numbers);
+  if (action === 'card') showCard(); else document.getElementById(input).focus();
+}
+
+document.addEventListener('click', event => {
+  const btn = event.target.closest('[data-go]');
+  if (!btn) return;
+  if (btn.dataset.from === 'card') goWith(btn.dataset.go, shownCard.extension, shownCard.city);
+  else goWith(btn.dataset.go, ticketLogins, selectedCity);
+});
+
+// The top bar's field: a number offers what can be done with it, words
+// find a section or search the journal.
+const quickNumber = document.getElementById('quickNumber');
+const quickList = document.getElementById('quickList');
+let quickItems = [];
+let quickOn = 0;
+
+function quickChoices(text) {
+  if (/^[\\d\\s,;-]*\\d[\\d\\s,;-]*$/.test(text)) {
+    const single = /^\\d+$/.test(text);
+    const names = single ? ['card', 'password', 'copy', 'template', 'create', 'delete'] : ['copy', 'password', 'create', 'delete'];
+    const choices = names.map(name => ({
+      title: !single && name === 'copy' ? 'Скопировать роли на них' : GO_ACTIONS[name].title,
+      // «Пароль» takes no ranges: they are written out for it.
+      run: () => goWith(name, name === 'password' && !single ? expandNumbers(text).numbers.join(', ') : text, selectedCity),
+    }));
+    choices[0].note = `${WEBITEL_CITY_NAMES[selectedCity]}, Enter`;
+    return choices.concat(single ? [quickJournal(text)] : []);
+  }
+  const wanted = text.toLowerCase();
+  const sections = [...navButtons]
+    .filter(btn => (btn.title + ' ' + btn.dataset.title).toLowerCase().includes(wanted))
+    .map(btn => ({title: btn.dataset.title, note: 'раздел', run: () => btn.click()}));
+  return wanted ? [...sections, quickJournal(text)] : sections;
+}
+
+function quickJournal(text) {
+  return {title: `Найти «${text}» в журнале`, run: () => {
+    document.getElementById('journalQuery').value = text;
+    document.querySelector('.nav-link[data-section="journal"]').click();
+  }};
+}
+
+function showQuick() {
+  quickItems = quickChoices(quickNumber.value.trim());
+  quickOn = 0;
+  quickList.innerHTML = quickItems.map((item, i) =>
+    `<button type="button" class="quick-item" role="option" tabindex="-1" id="quick${esc(i)}">${esc(item.title)}<span>${esc(item.note)}</span></button>`).join('');
+  quickList.hidden = false;
+  quickNumber.setAttribute('aria-expanded', 'true');
+  markQuick();
+}
+
+function markQuick() {
+  [...quickList.children].forEach((el, i) => {
+    el.classList.toggle('on', i === quickOn);
+    el.setAttribute('aria-selected', i === quickOn);
+  });
+  quickNumber.setAttribute('aria-activedescendant', 'quick' + quickOn);
+}
+
+function closeQuick() {
+  quickList.hidden = true;
+  quickNumber.setAttribute('aria-expanded', 'false');
+}
+
+function runQuick(i) {
+  const item = quickItems[i];
+  if (!item) return;
+  quickNumber.value = '';
+  quickNumber.blur();
+  closeQuick();
+  item.run();
+}
+
+quickNumber.addEventListener('focus', showQuick);
+quickNumber.addEventListener('input', showQuick);
+quickNumber.addEventListener('blur', closeQuick);
+quickNumber.addEventListener('keydown', event => {
+  if (event.key === 'Escape') quickNumber.blur();
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  event.preventDefault();
+  quickOn = (quickOn + (event.key === 'ArrowDown' ? 1 : -1) + quickItems.length) % quickItems.length;
+  markQuick();
+});
+// mousedown, not click: the field's blur closes the list before a click.
+quickList.addEventListener('mousedown', event => {
+  event.preventDefault();
+  const item = event.target.closest('.quick-item');
+  if (item) runQuick([...quickList.children].indexOf(item));
+});
+document.getElementById('quickForm').addEventListener('submit', event => {
+  event.preventDefault();
+  runQuick(quickOn);
+});
+document.addEventListener('keydown', event => {
+  const ctrlK = (event.ctrlKey || event.metaKey) && event.code === 'KeyK';
+  const slash = event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.target.closest('input, textarea');
+  if (!ctrlK && !slash) return;
+  event.preventDefault();
+  quickNumber.focus();
+});
+
+// Enter in a form's field builds its plan, which only reads. Confirming a
+// plan stays a click. A held key or a plan on its way is left alone. In a
+// list Enter is a new line, and Ctrl+Enter builds the plan.
+Object.entries({
+  btnPlan: ['targetExt', 'templateExt'],
+  btnCreatePlanSingle: ['singleNewLogin', 'singleNewName', 'singleTemplateExt'],
+  btnCreatePlan: ['createTemplateExt'],
+  btnDeletePlan: ['deleteExt'],
+  btnPasswordPlan: ['passwordExt'],
+  btnRolePlan: ['roleName'],
+  btnGroupPlanSingle: ['groupNumber', 'groupName', 'groupFallback'],
+  btnReadTicket: ['ticketUrl'],
+}).forEach(([button, fields]) => fields.forEach(id => {
+  document.getElementById(id).addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || (event.target.dataset.many && !event.ctrlKey)) return;
+    event.preventDefault();
+    if (!event.repeat && planning === 0) document.getElementById(button).click();
+  });
+}));
+
+function showSectionOfAddress() {
+  const name = location.hash.slice(1) || 'ticket';
+  const btn = [...navButtons].find(b => b.dataset.section === name);
+  if (btn && !btn.classList.contains('active')) btn.click();
+}
+window.addEventListener('popstate', showSectionOfAddress);
+document.querySelectorAll('.city-btn').forEach(btn => {
+  btn.addEventListener('click', () => sessionStorage.setItem('city', btn.dataset.city));
+});
+
+const btnTheme = document.getElementById('btnTheme');
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  btnTheme.title = dark ? 'Светлая тема' : 'Тёмная тема';
+  btnTheme.setAttribute('aria-label', btnTheme.title);
+}
+setTheme(localStorage.getItem('theme') === 'dark');
+btnTheme.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  localStorage.setItem('theme', dark ? 'dark' : 'light');
+  setTheme(dark);
+});
+
+// The city and the car shift a little apart as the pointer moves.
+document.getElementById('stage').addEventListener('pointermove', event => {
+  event.currentTarget.style.setProperty('--look', (event.clientX / innerWidth * 2 - 1).toFixed(2));
+});
+
+// Dawn, day, dusk or night outside, by this computer's clock.
+function showSky(el) {
+  const hour = new Date().getHours();
+  el.dataset.time = hour >= 6 && hour < 9 ? 'dawn' : hour >= 9 && hour < 17 ? 'day' : hour >= 17 && hour < 20 ? 'dusk' : 'night';
+}
+showSky(document.getElementById('stage'));
+setInterval(() => showSky(document.getElementById('stage')), 600000);
+
+// New Year: a tree on the car's roof, by itself from December 15 to January 10.
+function isNewYear() {
+  const now = new Date();
+  return (now.getMonth() === 11 && now.getDate() >= 15) || (now.getMonth() === 0 && now.getDate() <= 10);
+}
+if (isNewYear()) {
+  const stage = document.getElementById('stage');
+  stage.dataset.newyear = '';
+  for (let i = 0; i < 24; i++) {
+    const flake = document.createElement('i');
+    const size = 1.5 + Math.random() * 2;
+    flake.className = 'flake';
+    Object.assign(flake.style, {
+      left: Math.random() * 108 + '%', width: size + 'px', height: size + 'px', opacity: 0.25 + Math.random() * 0.5,
+      animationDuration: 7 + Math.random() * 7 + 's', animationDelay: -Math.random() * 14 + 's',
+    });
+    stage.querySelector('.car').before(flake);
+  }
+}
+
+// Fireworks over the city: on New Year's days when everything asked for went
+// through, and at every hundredth entry of the journal.
+function salute() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const stage = document.getElementById('stage');
+  const spark = (left, top, color, frames, timing) => {
+    const el = document.createElement('i');
+    el.className = 'spark';
+    Object.assign(el.style, {left: left + 'px', top: top + 'px', background: color, boxShadow: '0 0 6px ' + color});
+    stage.querySelector('.car').before(el);
+    el.animate(frames, {fill: 'both', ...timing}).onfinish = () => el.remove();
+  };
+  ['#ffd36b', '#ff3b43', '#ffffff', '#ffd36b', '#ff3b43'].forEach((color, burst) => {
+    const left = stage.clientWidth * (0.46 + 0.07 * ((burst * 2) % 5));
+    const top = stage.clientHeight * (0.16 + Math.random() * 0.24);
+    const start = burst * 330;
+    spark(left, top, color, [{transform: `translateY(${stage.clientHeight * 0.55}px)`, opacity: 0.9}, {transform: 'none', opacity: 0.5}],
+      {delay: start, duration: 420, easing: 'ease-out', fill: 'backwards'});
+    for (let i = 0; i < 26; i++) {
+      const angle = Math.PI * 2 * i / 26;
+      const far = i % 2 ? 58 : 34;
+      const x = Math.cos(angle) * far;
+      const y = Math.sin(angle) * far;
+      spark(left, top, color, [
+        {transform: 'none', opacity: 0, easing: 'step-end'},
+        {transform: 'none', opacity: 1, offset: 0.01, easing: 'cubic-bezier(.1,.8,.3,1)'},
+        {transform: `translate(${x}px,${y}px)`, opacity: 1, offset: 0.55, easing: 'ease-in'},
+        {transform: `translate(${x * 1.08}px,${y + 26}px) scale(.3)`, opacity: 0},
+      ], {delay: start + 420, duration: 1300});
+    }
+  });
+}
+
+// The odometer in the menu: how many entries the journal has.
+const odometer = document.getElementById('odometer');
+const drums = document.getElementById('drums');
+let mileage = null;
+drums.innerHTML = '<span class="drum"><span></span></span>'.repeat(6);
+drums.querySelectorAll('.drum span').forEach((el, i) => {
+  el.textContent = [...'0123456789'].join(String.fromCharCode(10));
+  el.style.transitionDelay = (5 - i) * 70 + 'ms';
+});
+function showMileage(total) {
+  if (mileage !== null && Math.floor(total / 100) > Math.floor(mileage / 100)) salute();
+  mileage = total;
+  odometer.hidden = false;
+  odometer.title = `Действий через консоль: ${total}. Открыть журнал`;
+  odometer.setAttribute('aria-label', odometer.title);
+  void drums.offsetWidth;  // the first time too, the drums roll up from zero
+  [...String(total).padStart(6, '0').slice(-6)].forEach((digit, i) => {
+    drums.children[i].firstChild.style.transform = `translateY(${-32 * digit}px)`;
+  });
+}
+async function readMileage() {
+  try {
+    showMileage((await request('/api/journal', {query: '', offset: 0, limit: 25})).total);
+  } catch (e) { /* only a decoration */ }
+}
+odometer.addEventListener('click', () => document.querySelector('.nav-link[data-section="journal"]').click());
+
+// A click on the car repaints it; the browser remembers the colour.
+const PAINTS = [['black', 'чёрный'], ['white', 'белый'], ['red', 'красный'], ['silver', 'серебристый']];
+const btnPaint = document.getElementById('btnPaint');
+let paint = Math.max(0, PAINTS.findIndex(([id]) => id === localStorage.getItem('paint')));
+function showPaint() {
+  document.querySelector('.car').dataset.paint = PAINTS[paint][0];
+  btnPaint.title = `Цвет машины: ${PAINTS[paint][1]}. Нажмите, чтобы сменить`;
+  btnPaint.setAttribute('aria-label', btnPaint.title);
+}
+showPaint();
+btnPaint.addEventListener('click', () => {
+  paint = (paint + 1) % PAINTS.length;
+  localStorage.setItem('paint', PAINTS[paint][0]);
+  showPaint();
 });
 
 // Who is signed in (top right) and, for an admin, who may («Доступ в консоль»).
@@ -2922,7 +3660,8 @@ document.getElementById('btnAdLogout').addEventListener('click', async () => {
 });
 api('/api/access').then(showAccess).catch(() => {});
 
-let currentRolePlan = null;
+let currentRolePlans = [];  // [{ok: true, plan} | {ok: false, name, error}]
+let rolePlanRequest = 0;
 
 // Letters on Permissions → Objects, as its columns name them.
 function objectGrantsLabel(grants) {
@@ -2931,60 +3670,140 @@ function objectGrantsLabel(grants) {
 }
 
 document.getElementById('btnRolePlan').addEventListener('click', async () => {
-  const name = document.getElementById('roleName').value.trim();
+  const names = [...new Set(document.getElementById('roleName').value.split('\\n').map(x => x.trim()).filter(Boolean))];
   const msgEl = document.getElementById('rolePlanMsg');
+  const listEl = document.getElementById('rolePlanList');
   const cardEl = document.getElementById('rolePlanCard');
   const confirmRow = document.getElementById('roleConfirmRow');
+  const request = ++rolePlanRequest;
+  const city = selectedCity;
+  listEl.innerHTML = '';
   cardEl.hidden = true;
   confirmRow.hidden = true;
   document.getElementById('roleExecuteMsg').textContent = '';
-  currentRolePlan = null;
-  msgEl.className = 'msg info';
-  msgEl.textContent = 'Строю план (только чтение)...';
-  try {
-    const plan = await api('/api/webitel/role_plan', {name, city: selectedCity});
-    currentRolePlan = plan;
-    msgEl.textContent = '';
-    cardEl.innerHTML = `
-      <div class="field"><span class="k">Роль</span><span class="v">${esc(plan.name)}</span></div>
-      <div class="field"><span class="k">Role permissions</span><span class="v">${plan.permissions.map(esc).join(', ')}</span></div>
-      <div class="field"><span class="k">Applications</span><span class="v">${plan.applications.map(esc).join(', ')}</span></div>
-      ${plan.objects.map(o => `<div class="field"><span class="k">Objects: ${esc(o.object)}</span><span class="v">${objectGrantsLabel(o.grants)}</span></div>`).join('')}
-    `;
-    cardEl.hidden = false;
-    confirmRow.hidden = false;
-  } catch (e) {
-    msgEl.textContent = 'Ошибка: ' + e.message;
+  currentRolePlans = [];
+
+  if (names.length === 0) {
     msgEl.className = 'msg error';
+    msgEl.textContent = 'Укажите название роли';
+    return;
   }
+
+  const plans = [];
+  msgEl.className = 'msg info';
+  for (const [done, name] of names.entries()) {
+    msgEl.textContent = `Проверяю ${done + 1} из ${names.length} — только чтение...`;
+    try {
+      plans.push({ok: true, plan: await api('/api/webitel/role_plan', {name, city})});
+    } catch (e) {
+      plans.push({ok: false, name, error: e.message});
+    }
+    if (request !== rolePlanRequest) return;  // the names were changed meanwhile
+  }
+  currentRolePlans = plans;
+
+  const ready = plans.filter(r => r.ok);
+  msgEl.textContent = `Будет создано: ${ready.length}` + (ready.length < plans.length ? ` · ошибка: ${plans.length - ready.length}` : '');
+  listEl.innerHTML = plans.map(r => r.ok
+    ? `<div class="field list-ok"><span class="k">${esc(r.plan.name)}</span><span class="v status">✓ новая роль</span></div>`
+    : `<div class="field list-error"><span class="k">${esc(r.name)}</span><span class="v">${esc(r.error)}</span></div>`).join('');
+  if (ready.length === 0) return;
+  // Every role is made from the same pattern, so its contents are shown once.
+  const plan = ready[0].plan;
+  cardEl.innerHTML = `
+    <div class="field"><span class="k">Role permissions</span><span class="v">${plan.permissions.map(esc).join(', ')}</span></div>
+    <div class="field"><span class="k">Applications</span><span class="v">${plan.applications.map(esc).join(', ')}</span></div>
+    ${plan.objects.map(o => `<div class="field"><span class="k">Objects: ${esc(o.object)}</span><span class="v">${objectGrantsLabel(o.grants)}</span></div>`).join('')}
+  `;
+  cardEl.hidden = false;
+  document.getElementById('btnRoleExecute').textContent = `Подтвердить и создать (${ready.length})`;
+  confirmRow.hidden = false;
 });
 
 document.getElementById('btnRoleExecute').addEventListener('click', async () => {
-  if (!currentRolePlan) return;
+  const toCreate = currentRolePlans.filter(r => r.ok);
+  if (toCreate.length === 0) return;
   const msgEl = document.getElementById('roleExecuteMsg');
   const btn = document.getElementById('btnRoleExecute');
-  const city = WEBITEL_CITY_NAMES[currentRolePlan.city] || currentRolePlan.city;
-  if (!confirm(`Создать роль ${currentRolePlan.name} в Webitel ${city}?`)) return;
+  const city = WEBITEL_CITY_NAMES[toCreate[0].plan.city] || toCreate[0].plan.city;
+  if (!confirm(`Создать в Webitel ${city} роли (${toCreate.length}):\\n${toCreate.map(r => r.plan.name).join('\\n')}`)) return;
   btn.disabled = true;
   msgEl.className = 'msg info';
-  msgEl.textContent = 'Создаю...';
-  try {
-    const result = await api('/api/webitel/role_execute', {plan: currentRolePlan});
-    const created = `Роль ${esc(result.name)} создана${result.id ? ' (id ' + esc(result.id) + ')' : ''}`;
-    msgEl.className = result.objects_error ? 'msg error' : 'msg info';
-    msgEl.innerHTML = result.objects_error ? `${created}, но права в Objects НЕ выданы: ${esc(result.objects_error)}` : `Готово. ${created}.`;
-    // Done with this plan: confirming it again would only meet «уже есть».
-    currentRolePlan = null;
-    document.getElementById('roleConfirmRow').hidden = true;
-  } catch (e) {
-    msgEl.textContent = 'Ошибка: ' + e.message;
-    msgEl.className = 'msg error';
-  } finally {
-    btn.disabled = false;
+  const results = [];
+  const failed = [];
+  for (const [done, r] of toCreate.entries()) {
+    msgEl.textContent = `Создаю ${done + 1} из ${toCreate.length}...`;
+    const who = `<span class="k">${esc(r.plan.name)}</span>`;
+    try {
+      const result = await api('/api/webitel/role_execute', {plan: r.plan});
+      results.push(result.objects_error
+        ? `<div class="field list-warn">${who}<span class="v status">✓ создана · права в Objects НЕ выданы: ${esc(result.objects_error)}</span></div>`
+        : `<div class="field list-ok">${who}<span class="v status">✓ создана</span></div>`);
+    } catch (e) {
+      failed.push(r);
+      results.push(`<div class="field list-error">${who}<span class="v">${esc(e.message)}</span></div>`);
+    }
   }
+  // Only what didn't work out stays for another try.
+  currentRolePlans = failed;
+  btn.textContent = `Повторить (${failed.length})`;
+  document.getElementById('roleConfirmRow').hidden = failed.length === 0;
+  showResults(msgEl, results, []);
+  btn.disabled = false;
 });
 
-document.querySelectorAll('.tab-btn').forEach(tabBtn => {
+// «Один» / «Массово» where one number and a list go through the same form:
+// the field is a line for one and grows for a list. A list typed or pasted
+// into «Один» switches by itself, so «Один» never holds more than one.
+const listsLeft = {};  // field → {list, first}: a list put aside by «Один»
+
+function isList(id, text) {
+  return (id === 'roleName' ? /\\S\\s*\\n\\s*\\S/ : /[,;]|\\d\\s*-\\s*\\d|\\S\\s+\\S/).test(text);
+}
+
+function setMode(id, many) {
+  const el = document.getElementById(id);
+  el.rows = many ? 6 : 1;
+  if (many) el.dataset.many = '1'; else delete el.dataset.many;
+  document.querySelector(`[data-hint-of="${id}"]`).hidden = !many;
+  document.querySelectorAll(`[data-mode-of="${id}"] .tab-btn`).forEach(b => {
+    b.classList.toggle('active', ('many' in b.dataset) === many);
+  });
+  applyCityFields(selectedCity);
+}
+
+// Fills a field in as if it were typed: drops a plan made for other numbers.
+function fillField(id, text) {
+  const el = document.getElementById(id);
+  el.value = text;
+  if (document.querySelector(`[data-mode-of="${id}"]`)) setMode(id, isList(id, text));
+  el.dispatchEvent(new Event('input', {bubbles: true}));
+}
+
+document.querySelectorAll('[data-mode-of]').forEach(tabs => {
+  const id = tabs.dataset.modeOf;
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    if (!el.dataset.many && isList(id, el.value)) setMode(id, true);
+  });
+  tabs.addEventListener('click', event => {
+    const btn = event.target.closest('.tab-btn');
+    if (!btn) return;
+    const many = 'many' in btn.dataset;
+    const left = listsLeft[id];
+    if (!many && isList(id, el.value)) {
+      const first = id === 'roleName' ? el.value.trim().split('\\n')[0].trim() : expandNumbers(el.value).numbers[0] || '';
+      listsLeft[id] = {list: el.value, first};
+      fillField(id, first);
+    } else if (many && left && el.value === left.first) {
+      fillField(id, left.list);
+    }
+    setMode(id, many);
+    el.focus();
+  });
+});
+
+document.querySelectorAll('.tab-btn[data-tab]').forEach(tabBtn => {
   tabBtn.addEventListener('click', () => {
     // Only this card's tabs: «Создать» and «Группы» each have their own.
     const card = tabBtn.closest('.card-body');
@@ -3192,8 +4011,10 @@ document.getElementById('btnCreatePlan').addEventListener('click', async () => {
       const licenseNames = r.plan.license.map(x => x.prod || x.id).join(', ') || '—';
       return `<div class="field list-ok">` +
         `<span class="k">${esc(r.plan.new_name)} (${esc(r.plan.new_username)})</span>` +
-        `<span class="v status">✓ роли: ${esc(roleNames)} · лицензии: ${esc(licenseNames)} · группа: ${esc(r.plan.group || '—')}` +
-        ` · права: ${r.plan.copy_permissions ? permissionsText(r.plan.permissions, 'у образца нет прав для ролей') : 'не копируются'}</span></div>`;
+        '<span class="v">' + facts([
+          ['Роли', esc(roleNames)], ['Лицензии', esc(licenseNames)], ['Группа', esc(r.plan.group || '—')],
+          ['Права', r.plan.copy_permissions ? permissionsText(r.plan.permissions, 'у образца нет прав для ролей') : 'не копируются'],
+        ]) + '</span></div>';
     }
     return `<div class="field list-error"><span class="k">${esc(r.login)}</span><span class="v">${esc(r.error)}</span></div>`;
   }).join('');
@@ -3415,12 +4236,17 @@ dropPlanOnChange(['deleteExt'], () => {
   showStalePlan('deletePlanMsg', 'deletePlanList', 'deleteConfirmRow');
 });
 dropPlanOnChange(['roleName'], () => {
-  if (!currentRolePlan) return;
-  currentRolePlan = null;
+  const building = document.getElementById('rolePlanMsg').textContent.startsWith('Проверяю');
+  rolePlanRequest++;  // a plan still being built is for the names as they were
+  if (currentRolePlans.length === 0 && !building) return;
+  currentRolePlans = [];
+  document.getElementById('rolePlanList').innerHTML = '';
   showStalePlan('rolePlanMsg', 'rolePlanCard', 'roleConfirmRow');
 });
 dropPlanOnChange(['passwordExt'], () => {
-  if (currentPasswordPlans.length === 0) return;
+  const building = document.getElementById('passwordPlanMsg').textContent.startsWith('Ищу');
+  passwordPlanRequest++;  // a plan still being built is for the numbers as they were
+  if (currentPasswordPlans.length === 0 && !building) return;
   currentPasswordPlans = [];
   showStalePlan('passwordPlanMsg', 'passwordPlanList', 'passwordConfirmRow');
 });
@@ -3429,6 +4255,11 @@ dropPlanOnChange(['groupBulkList'], () => {
   groupPlans.Bulk = [];
   showStalePlan('groupPlanMsgBulk', 'groupPlanListBulk', 'groupConfirmRowBulk');
 });
+
+// Last, once everything above is listening: the section and city of before F5.
+const savedCity = sessionStorage.getItem('city');
+if (savedCity) document.querySelector(`.city-btn[data-city="${savedCity === 'astana' ? 'astana' : 'almaty'}"]`).click();
+showSectionOfAddress();
 </script>
 </body>
 </html>
@@ -3438,6 +4269,7 @@ dropPlanOnChange(['groupBulkList'], () => {
 # Changes with every change of the page. A tab opened before an update would
 # go on running the old page (until 2026-11-23, one a ticket could take over)
 # against the new console, so its requests are refused until it's reloaded.
+_INDEX_HTML = _branded(_INDEX_HTML)
 _PAGE_VERSION = hashlib.sha256(_INDEX_HTML.encode("utf-8")).hexdigest()[:16]
 _INDEX_HTML = _INDEX_HTML.replace("{{PAGE_VERSION}}", _PAGE_VERSION)
 
@@ -3462,7 +4294,7 @@ def _content_security_policy(html: str) -> str:
     script_src = " ".join(scripts) or "'none'"
     return (
         f"default-src 'none'; script-src {script_src}; "
-        "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+        "style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'self'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
 
@@ -3475,14 +4307,14 @@ _FORBIDDEN_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Нет доступа</title>
 <style>
-  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#151514;color:#f3f3ef;
-    font-family:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;}
-  main{text-align:center;padding:24px;}
-  h1{font-size:26px;font-weight:650;letter-spacing:-.03em;margin:0 0 8px;}
-  p{color:#a9a9a2;margin:0;}
+  {{BRAND_FONTS}}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0a0b;color:#fff;font:16px/1.5 "K_Helios",Arial,sans-serif;}
+  main{padding:24px;}
+  h1{font:700 clamp(26px,4vw,44px)/1.1 "K_Helios Exp","Arial Black",Arial,sans-serif;text-transform:uppercase;margin:36px 0 12px;}
+  p{color:#c4c4c8;margin:0;}
 </style>
 </head>
-<body><main><h1>Нет доступа к консоли</h1><p>С адреса {ip} консоль не открывается.</p></main></body>
+<body><main>{{BRAND_LOGO}}<h1>Нет доступа к консоли</h1><p>С адреса {ip} консоль не открывается.</p></main></body>
 </html>
 """
 
@@ -3495,22 +4327,99 @@ _SIGN_IN_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Консоль оператора — вход</title>
 <style>
+  {{BRAND_FONTS}}
   :root{color-scheme:dark;}
   *{box-sizing:border-box;}
-  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0c0b;color:#f3f3ef;font-size:14px;line-height:1.5;
-    font-family:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;}
-  form{width:min(360px,calc(100vw - 32px));padding:30px 28px 26px;background:#1b1b19;border:1px solid rgba(255,255,255,.07);border-radius:20px;}
-  h1{font-size:22px;font-weight:650;letter-spacing:-.03em;margin:0 0 20px;}
-  label{display:block;font-size:12px;font-weight:500;color:#a9a9a2;margin:0 0 6px;}
-  input{width:100%;padding:10px 13px;margin:0 0 14px;border:1px solid rgba(255,255,255,.07);border-radius:12px;font:inherit;background:#232321;color:#f3f3ef;}
-  input:focus{outline:none;border-color:rgba(184,242,108,.55);box-shadow:0 0 0 3px rgba(184,242,108,.11);}
-  button{width:100%;padding:11px 16px;margin-top:6px;border:0;border-radius:999px;font:inherit;font-weight:600;background:#f3f3ef;color:#121211;cursor:pointer;}
-  button:disabled{background:#2d2d2a;color:#73736c;cursor:default;}
-  #error{color:#ff7b6d;margin:14px 0 0;}
+  html{overflow:hidden auto;}
+  body{margin:0;min-height:100vh;background:#0a0a0b;color:#fff;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;position:relative;overflow:hidden;}
+  .logo{position:absolute;left:clamp(20px,6vw,96px);top:40px;}
+  .logo svg{display:block;width:142px;height:auto;}
+  body::before{content:"";position:absolute;inset:auto 0 0;height:9.200vh;background:linear-gradient(#1b1b1f,#0a0a0b);}
+  .car{position:absolute;right:-2vw;bottom:-5vh;width:min(68vw,1100px);height:auto;pointer-events:none;}
+  .car .rim{fill:none;stroke:url(#carRim);stroke-width:1.6;}
+  .car .beam{transform-origin:450px 0;}
+  .car .halo{opacity:.85;}
+  .car .runner{opacity:0;}
+  .turn .car .beam{animation:beam-on .75s cubic-bezier(.16,.9,.25,1);}
+  .turn .car .halo{animation:halo-on 1.1s ease-out;}
+  @keyframes beam-on{0%{transform:scaleX(.02);opacity:0;}20%{opacity:1;}100%{transform:none;opacity:1;}}
+  @keyframes halo-on{0%,30%{opacity:0;}65%{opacity:1;}100%{opacity:.85;}}
+  .busy .car .lit{opacity:.35;}
+  .busy .car .runner{opacity:1;animation:run 1s cubic-bezier(.45,0,.55,1) infinite alternate;}
+  .car .lit{transition:opacity .3s;}
+  @keyframes run{from{transform:translateX(-250px);}to{transform:translateX(250px);}}
+  .car .hazard{opacity:0;filter:drop-shadow(0 0 14px #ffb020);}
+  .done .car .hazard{animation:hazard .42s step-end 3;}
+  @keyframes hazard{0%{opacity:1;}55%{opacity:0;}}
+  .cities{position:absolute;pointer-events:none;}
+  .cities .city{opacity:0;transform:translateY(26px);transition:opacity .7s,transform .9s cubic-bezier(.2,.8,.2,1);}
+  [data-city="almaty"] .cities .almaty,[data-city="astana"] .cities .astana{opacity:1;transform:none;}
+  .beacon{animation:beacon 2.4s ease-in-out infinite;}
+  @keyframes beacon{50%{opacity:.15;}}
+  .car{overflow:visible;}
+  .trails path{stroke-width:2.500;}
+  .trails .tw{stroke:#ffe9c4;} .trails .tr{stroke:#ff3038;}
+  .trails .still{opacity:.3;}
+  .trails .still path{stroke-width:1.500;}
+  .trails .move{opacity:0;transition:opacity .5s;filter:drop-shadow(0 0 5px currentColor);}
+  .trails .move path{stroke-dasharray:240 5000;stroke-dashoffset:240;}
+  .busy .trails .move,.turn .trails .move{opacity:1;}
+  .turn .trails .move path{animation:trail 1.1s calc(var(--i) * .13s) ease-in both;}
+  .busy .trails .move path{animation:trail .8s calc(var(--i) * -.27s) linear infinite;}
+  @keyframes trail{from{stroke-dashoffset:240;}to{stroke-dashoffset:-1700;}}
+  .busy #carAll{animation:drive .22s ease-in-out infinite alternate;}
+  @keyframes drive{to{transform:translateY(-1.600px);}}
+  /* The sky keeps the real time. */
+  [data-time]{--sky:#4d5668;--glow:#69738a;--snow:#dfe4ee;}
+  [data-time="dawn"]{--sky:#d9785a;--glow:#ffb27a;--snow:#ffd9c7;}
+  [data-time="day"]{--sky:#7793b8;--glow:#c4d6ec;--snow:#fff;}
+  [data-time="dusk"]{--sky:#b2333c;--glow:#ff7a4a;--snow:#f7b9ad;}
+  .cities .sky{stop-color:var(--sky);} .cities .glow{stop-color:var(--glow);} .cities .snow{fill:var(--snow);}
+  /* Paints: a click on the car takes the next one. */
+  .car{--p1:#34343a;--p2:#1b1b1f;--p3:#101013;--p4:#050506;}
+  .car[data-paint="white"]{--p1:#fbfbfd;--p2:#d3d4da;--p3:#8d8f98;--p4:#26262a;}
+  .car[data-paint="red"]{--p1:#e01c25;--p2:#a00f16;--p3:#5a090d;--p4:#170304;}
+  .car[data-paint="silver"]{--p1:#a4a8b2;--p2:#6b6f79;--p3:#3e4149;--p4:#121215;}
+  .car .p1{stop-color:var(--p1);} .car .p2{stop-color:var(--p2);} .car .p3{stop-color:var(--p3);} .car .p4{stop-color:var(--p4);}
+  .car stop{transition:stop-color .5s;}
+  /* On a phone the text lies over the car. */
+  @media (max-width:860px){.car[data-paint="white"],.car[data-paint="silver"]{opacity:.28;}}
+  /* New Year, December 15 to January 10. The lights blink in steps: a few
+     repaints a second at most. */
+  .newyear{display:none;}
+  [data-newyear] .newyear{display:inline;}
+  .bulbs{animation:bulbs 2.4s calc(var(--i) * -.8s) step-end infinite;}
+  .done .bulbs{animation-duration:.42s;animation-delay:calc(var(--i) * -.14s);}
+  @keyframes bulbs{0%{opacity:1;}66%{opacity:.22;}}
+  .flake{position:absolute;top:-12px;border-radius:50%;background:#fff;pointer-events:none;animation:fall linear infinite;}
+  .cities{inset:auto 0 0 0;width:100%;height:70vh;bottom:9vh;opacity:.95;-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.12) 18%,#000 52%);mask:linear-gradient(90deg,rgba(0,0,0,.12) 18%,#000 52%);}
+  @keyframes fall{to{transform:translate(-9vw,106vh);}}
+  .car{transform-origin:50% 62%;}
+  .away .car{animation:away .95s cubic-bezier(.6,0,.9,.5) forwards;}
+  @keyframes away{0%{transform:none;}18%{transform:translateY(5px);}100%{transform:translate(4vw,-13vh) scale(.05);opacity:0;}}
+  .away form,.away .logo{opacity:0;transition:opacity .4s;}
+  form{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;width:min(390px,calc(100vw - 40px));min-height:100vh;margin-left:clamp(20px,6vw,96px);padding:110px 0 60px;}
+  h1{font:700 clamp(30px,3.6vw,50px)/1.06 "K_Helios Exp","Arial Black",Arial,sans-serif;text-transform:uppercase;margin:0 0 34px;}
+  label{display:block;font-size:14px;margin:0 0 7px;}
+  input{width:100%;min-height:50px;padding:12px 15px;margin:0 0 18px;border:1px solid #fff;border-radius:0;font:inherit;font-size:16px;background:#fff;color:#0b0b0c;color-scheme:light;}
+  input:focus{outline:none;box-shadow:inset 0 -3px 0 #ed1c24,0 0 0 3px rgba(237,28,36,.6);}
+  button{width:100%;min-height:52px;margin-top:6px;border:0;border-radius:0;font:inherit;font-size:16px;font-weight:600;background:#dd141c;color:#fff;cursor:pointer;}
+  button{position:relative;isolation:isolate;background:none;margin-left:5px;width:calc(100% - 10px);}
+  button::before{content:"";position:absolute;z-index:-1;inset:0;background:#dd141c;transform:skewX(-12deg);}
+  button:hover::before{background:#b30d14;}
+  button:disabled::before{background:#3a3a3e;}
+  button:focus-visible{outline:3px solid #fff;outline-offset:2px;}
+  button:disabled{color:#d0d0d3;cursor:default;}
+  #error{color:#ff9094;margin:16px 0 0;}
   #error:empty{display:none;}
+  @media (max-width:820px){.car{width:150vw;right:-25vw;bottom:-20px;opacity:.5;}form{padding-bottom:30vh;}}
+  @media (prefers-reduced-motion:reduce){*,.flake{animation:none!important;transition:none!important;}}
 </style>
 </head>
-<body>
+<body class="turn" data-city="almaty">
+{{CITIES}}
+<div class="logo">{{BRAND_LOGO}}</div>
+{{CAR}}
 <form id="form">
   <h1>Консоль оператора</h1>
   <label for="login">Логин AD</label>
@@ -3526,6 +4435,33 @@ const password = document.getElementById('password');
 const button = document.getElementById('submit');
 const error = document.getElementById('error');
 login.focus();
+// Dawn, day, dusk or night outside, by this computer's clock.
+function showSky(el) {
+  const hour = new Date().getHours();
+  el.dataset.time = hour >= 6 && hour < 9 ? 'dawn' : hour >= 9 && hour < 17 ? 'day' : hour >= 17 && hour < 20 ? 'dusk' : 'night';
+}
+showSky(document.body);
+// The colour chosen in the console.
+document.querySelector('.car').dataset.paint = localStorage.getItem('paint') || 'black';
+// New Year: a tree on the car's roof, by itself from December 15 to January 10.
+function isNewYear() {
+  const now = new Date();
+  return (now.getMonth() === 11 && now.getDate() >= 15) || (now.getMonth() === 0 && now.getDate() <= 10);
+}
+if (isNewYear()) document.body.dataset.newyear = '';
+// It snows here in winter.
+if ([11, 0, 1].includes(new Date().getMonth())) {
+  for (let i = 0; i < 46; i++) {
+    const flake = document.createElement('i');
+    const size = 1.5 + Math.random() * 3;
+    flake.className = 'flake';
+    Object.assign(flake.style, {
+      left: Math.random() * 108 + 'vw', width: size + 'px', height: size + 'px', opacity: 0.25 + Math.random() * 0.5,
+      animationDuration: 9 + Math.random() * 10 + 's', animationDelay: -Math.random() * 19 + 's',
+    });
+    document.querySelector('.logo').before(flake);
+  }
+}
 document.getElementById('form').addEventListener('submit', async event => {
   event.preventDefault();
   if (button.disabled) return;
@@ -3536,6 +4472,7 @@ document.getElementById('form').addEventListener('submit', async event => {
   }
   button.disabled = true;
   button.textContent = 'Проверяю...';
+  document.body.classList.add('busy');
   try {
     const response = await fetch('/api/ad/login', {
       method: 'POST',
@@ -3544,13 +4481,16 @@ document.getElementById('form').addEventListener('submit', async event => {
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok) {
-      location.reload();
+      document.body.classList.remove('busy');
+      document.body.classList.add('away');  // the car drives off, and in
+      setTimeout(() => location.reload(), 850);
       return;
     }
     error.textContent = data.error || 'HTTP ' + response.status;
   } catch (e) {
     error.textContent = 'Консоль не отвечает';
   }
+  document.body.classList.remove('busy');
   button.disabled = false;
   button.textContent = 'Войти';
   password.value = '';
@@ -3560,6 +4500,10 @@ document.getElementById('form').addEventListener('submit', async event => {
 </body>
 </html>
 """
+
+
+_FORBIDDEN_HTML = _branded(_FORBIDDEN_HTML)
+_SIGN_IN_HTML = _branded(_SIGN_IN_HTML)
 
 
 def _read_json_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:

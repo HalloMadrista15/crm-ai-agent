@@ -72,6 +72,27 @@ class TestConsoleServer(unittest.TestCase):
         self.assertNotRegex(html, r"<[a-z][^>]* on[a-z]+=")
         self.assertIn("script-src 'none'", server._content_security_policy(server._FORBIDDEN_HTML))
 
+    def test_the_pages_carry_their_typefaces_logo_and_car(self) -> None:
+        for html in (server._INDEX_HTML, server._SHARED_INDEX_HTML, server._SIGN_IN_HTML, server._FORBIDDEN_HTML):
+            self.assertNotIn("{{", html)  # every mark was replaced
+            self.assertEqual(html.count("@font-face"), 3)
+            self.assertIn('aria-label="Astana Motors"', html)
+            self.assertIn("font-src data:;", server._content_security_policy(html))
+        for html in (server._INDEX_HTML, server._SIGN_IN_HTML):
+            self.assertEqual(html.count('<svg class="car"'), 1)
+
+    def test_every_section_that_changes_webitel_offers_a_list(self) -> None:
+        """«Массово» in sight in each of them, not only in «Создать»."""
+        for section in ("copy", "create", "password", "delete", "groups", "roles"):
+            panel = server._INDEX_HTML.split(f'data-section-panel="{section}"', 1)[1].split("</section>", 1)[0]
+            with self.subTest(section=section):
+                self.assertEqual(panel.count(">Массово</button>"), 1)
+        for field in ("targetExt", "passwordExt", "deleteExt", "roleName"):
+            with self.subTest(field=field):
+                self.assertEqual(server._INDEX_HTML.count(f'<textarea id="{field}"'), 1)
+                self.assertEqual(server._INDEX_HTML.count(f'data-mode-of="{field}"'), 1)
+                self.assertEqual(server._INDEX_HTML.count(f'data-hint-of="{field}"'), 1)
+
     def test_nothing_from_crm_or_webitel_gets_into_the_page_unescaped(self) -> None:
         """Every ${...} put between tags is either escaped or one of the known
         pieces the page builds itself (which escape what they contain)."""
@@ -81,7 +102,7 @@ class TestConsoleServer(unittest.TestCase):
             r"esc\(|map\(esc\)|\? ' · ' : ''$|\.length|^label$|^who$|^text$|^missingRow$|^items$|^members$|^devices \?|^secret$|^schemaNote$|^numberWarning$"
             r"|^statusLine$|^deviceNote$|^passwordNote$|^permissionsNote$|^isPicked|^hidden|permissionsText\(|permissionsResultNote\("
             r"|newPasswordNote\(|createdPasswordNote\(|objectGrantsLabel\(|renderApprovals\(|grantsLabel\(|\? 'list-|^s\.is_current|^!s\.comment"
-            r"|^tone$|^role$|^remove$|^result\.permissions_copied$|^result\.already_deleted|^presence\.length"
+            r"|^tone$|^role$|^remove$|^what$|^result\.permissions_copied$|^result\.already_deleted|^presence\.length"
         )
         script = server._INDEX_HTML.split("<script>", 1)[1].split("</script>", 1)[0]
         suspicious = [
