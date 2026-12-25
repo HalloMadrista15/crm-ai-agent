@@ -771,7 +771,9 @@ def _brand_font(family: str, weight: int, file: str) -> str:
 
 def _branded(html: str) -> str:
     """The page with the brand's parts in place of their marks."""
+    icon = base64.b64encode((_BRAND_DIR / "icon.svg").read_bytes()).decode("ascii")
     parts = {
+        "{{BRAND_ICON}}": f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{icon}">',
         "{{BRAND_FONTS}}": "".join((
             _brand_font("K_Helios", 400, "K_Helios-Regular.woff"),
             _brand_font("K_Helios", 700, "K_Helios-Bold.woff"),
@@ -794,6 +796,7 @@ _INDEX_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Консоль оператора</title>
+{{BRAND_ICON}}
 <style>
   {{BRAND_FONTS}}
   /* Astana Motors: black, white, light grey, one red, square corners, wide
@@ -4306,6 +4309,7 @@ _FORBIDDEN_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Нет доступа</title>
+{{BRAND_ICON}}
 <style>
   {{BRAND_FONTS}}
   body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0a0b;color:#fff;font:16px/1.5 "K_Helios",Arial,sans-serif;}
@@ -4326,6 +4330,7 @@ _SIGN_IN_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Консоль оператора — вход</title>
+{{BRAND_ICON}}
 <style>
   {{BRAND_FONTS}}
   :root{color-scheme:dark;}

@@ -76,6 +76,7 @@ class TestConsoleServer(unittest.TestCase):
         for html in (server._INDEX_HTML, server._SHARED_INDEX_HTML, server._SIGN_IN_HTML, server._FORBIDDEN_HTML):
             self.assertNotIn("{{", html)  # every mark was replaced
             self.assertEqual(html.count("@font-face"), 3)
+            self.assertEqual(html.count('<link rel="icon" type="image/svg+xml" href="data:'), 1)
             self.assertIn('aria-label="Astana Motors"', html)
             self.assertIn("font-src data:;", server._content_security_policy(html))
         for html in (server._INDEX_HTML, server._SIGN_IN_HTML):
